@@ -41,8 +41,19 @@ export const GateLogPanel: React.FC<GateLogPanelProps> = ({
     const load = loadsById[entry.loadId];
     setBusyId(entry.loadId);
     try {
-      const actual = Number(actualWeights[entry.loadId] ?? load?.tons ?? 0);
-      const rejected = Math.max(0, Number(rejectedWeights[entry.loadId] ?? 0));
+      const rawActual = actualWeights[entry.loadId] ?? '';
+      const actual = rawActual.trim() === '' ? (load?.tons ?? 0) : Number(rawActual);
+      const rawRejected = rejectedWeights[entry.loadId] ?? '';
+      const rejected =
+        rawRejected.trim() === '' ? 0 : Math.max(0, Number(rawRejected) || 0);
+      if (nextInfo.next === 'weighed' && (Number.isNaN(actual) || actual <= 0)) {
+        pushToast({ message: 'Enter a valid actual weight in tons before advancing.' });
+        return;
+      }
+      if (nextInfo.next === 'weighed' && rejected >= actual) {
+        pushToast({ message: 'Rejected tons must be lower than the actual weight.' });
+        return;
+      }
       await markGateEvent(
         entry.loadId,
         nextInfo.next,
@@ -50,6 +61,10 @@ export const GateLogPanel: React.FC<GateLogPanelProps> = ({
       );
       pushToast({ message: `${entry.loadId} marked ${nextInfo.next}` });
       onUpdated();
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to record the gate event.',
+      });
     } finally {
       setBusyId(null);
     }

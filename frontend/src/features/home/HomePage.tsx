@@ -76,6 +76,10 @@ export const HomePage: React.FC = () => {
         actionHref: `/passports/${res.passport.id}`,
       });
       await fetchHome(false);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Approval failed. Please try again.',
+      });
     } finally {
       setApprovingId(null);
     }
@@ -84,13 +88,17 @@ export const HomePage: React.FC = () => {
   const openBookModal = (region: string, week: string, over: number) => {
     const candidate =
       data?.rooms.find((r) => r.region === region) ?? data?.rooms[0];
-    setBookRoomName(candidate?.name ?? 'Batna R1');
+    setBookRoomName(candidate?.name ?? '');
     setBookTons(String(over));
     setBookTarget({ region, week, over });
   };
 
   const confirmBook = async () => {
     if (!bookTarget) return;
+    if (!bookRoomName) {
+      pushToast({ message: 'Select a cold room to pre-book first.' });
+      return;
+    }
     setModalSaving(true);
     try {
       const tons = Math.max(1, Number(bookTons) || bookTarget.over);
@@ -98,6 +106,10 @@ export const HomePage: React.FC = () => {
       pushToast({ message: `Booked ${tons} t in ${bookRoomName} (simulated)` });
       setBookTarget(null);
       await fetchHome(false);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to record the booking.',
+      });
     } finally {
       setModalSaving(false);
     }
@@ -113,6 +125,10 @@ export const HomePage: React.FC = () => {
       pushToast({ message: `Routed ${routeTarget.over} t to ${plant.name} (simulated)` });
       setRouteTarget(null);
       await fetchHome(false);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to record the routing decision.',
+      });
     } finally {
       setModalSaving(false);
     }
@@ -387,6 +403,7 @@ export const HomePage: React.FC = () => {
             <Select
               label="Candidate cold room"
               value={bookRoomName}
+              placeholder="Select a room to pre-book"
               onChange={(e) => setBookRoomName(e.target.value)}
               options={data.rooms.map((r) => ({
                 value: r.name,

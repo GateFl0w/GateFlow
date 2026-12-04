@@ -1,8 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { CircleCheck, Plus, TriangleAlert } from 'lucide-react';
+import {
+  CircleCheck,
+  MapPin,
+  Pencil,
+  Plus,
+  Trash2,
+  TriangleAlert,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { getRooms, logRoomTemp, saveRoom } from '../../api/client';
+import { deleteRoom, getRooms, logRoomTemp, saveRoom, updateRoom } from '../../api/client';
 import type { CropProfile, Room } from '../../data/types';
 import { useAppStore } from '../../store/useAppStore';
 import { Badge } from '../../components/ui/Badge';
@@ -14,6 +21,90 @@ import { Modal } from '../../components/ui/Modal';
 import { Select } from '../../components/ui/Select';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Tabs } from '../../components/ui/Tabs';
+import { AlgeriaMiniMap } from './AlgeriaMiniMap';
+
+// Regions that can be placed on the mini map (used as datalist suggestions).
+const MAPPED_REGIONS = [
+  'Ain Defla',
+  'Algiers',
+  'Oran',
+  'Batna',
+  'El Oued',
+  'Blida',
+  'Tizi Ouzou',
+  'Bejaia',
+  'Setif',
+  'Constantine',
+  'Annaba',
+  'Skikda',
+  'Mostaganem',
+  'Relizane',
+  'Chlef',
+  'Tiaret',
+  'Tlemcen',
+  'Sidi Bel Abbes',
+  'Mascara',
+  'Djelfa',
+  'Bouira',
+  'Medea',
+  "M'Sila",
+  'Biskra',
+  'Ouargla',
+  'Ghardaia',
+  'Bechar',
+  'Adrar',
+  'Tindouf',
+  'Tamanrasset',
+];
+
+interface RoomFormState {
+  name: string;
+  region: string;
+  rented: boolean;
+  capacityTons: string;
+  tempC: string;
+  humidity: string;
+  energyCostPerDay: string;
+  rentPerTonDay: string;
+  transportPerTon: string;
+}
+
+function emptyForm(): RoomFormState {
+  return {
+    name: '',
+    region: 'Ain Defla',
+    rented: false,
+    capacityTons: '100',
+    tempC: '6',
+    humidity: '88',
+    energyCostPerDay: '7000',
+    rentPerTonDay: '1100',
+    transportPerTon: '500',
+  };
+}
+
+function formFromRoom(room: Room): RoomFormState {
+  return {
+    name: room.name,
+    region: room.region,
+    rented: room.rented,
+    capacityTons: String(room.capacityTons),
+    tempC: String(room.tempC),
+    humidity: String(room.humidity),
+    energyCostPerDay: String(room.energyCostPerDay),
+    rentPerTonDay: String(room.rentPerTonDay || 1100),
+    transportPerTon: String(room.transportPerTon),
+  };
+}
+
+// Shelf-life bar driven by the batch's own entry/exit dates instead of index guesses.
+function batchRemainingLifePct(entryDate: string, plannedExit: string): number | null {
+  const entry = Date.parse(entryDate);
+  const exit = Date.parse(plannedExit);
+  if (Number.isNaN(entry) || Number.isNaN(exit) || exit <= entry) return null;
+  const pct = ((exit - Date.now()) / (exit - entry)) * 100;
+  return Math.max(0, Math.min(100, Math.round(pct)));
+}
 
 export const RoomsPage: React.FC = () => {
   const { t } = useTranslation();
@@ -27,6 +118,7 @@ export const RoomsPage: React.FC = () => {
 
   const [ownershipFilter, setOwnershipFilter] = useState<'all' | 'rented' | 'owned'>('all');
   const [regionFilter, setRegionFilter] = useState('all');
+  const [mapRoomId, setMapRoomId] = useState<string | null>(null);
 
   // Drawer for room details
   const [openRoom, setOpenRoom] = useState<Room | null>(null);
@@ -39,17 +131,15 @@ export const RoomsPage: React.FC = () => {
   const [tempError, setTempError] = useState('');
   const [savingTemp, setSavingTemp] = useState(false);
 
-  // Add room modal
-  const [addOpen, setAddOpen] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newRegion, setNewRegion] = useState('Ain Defla');
-  const [newRented, setNewRented] = useState(false);
-  const [newCap, setNewCap] = useState('100');
-  const [newEnergy, setNewEnergy] = useState('7000');
-  const [newRent, setNewRent] = useState('1100');
-  const [newTransport, setNewTransport] = useState('500');
-  const [addError, setAddError] = useState('');
+  // Add / edit room modal
+  const [roomModal, setRoomModal] = useState<{ mode: 'add' | 'edit'; room?: Room } | null>(null);
+  const [form, setForm] = useState<RoomFormState>(emptyForm);
+  const [formError, setFormError] = useState('');
   const [savingRoom, setSavingRoom] = useState(false);
+
+  // Delete confirmation modal
+  const [deleteTarget, setDeleteTarget] = useState<Room | null>(null);
+  const [deletingRoom, setDeletingRoom] = useState(false);
 
   const loadData = useCallback(async (isInitial = false) => {
     if (isInitial) setLoading(true);
@@ -108,51 +198,134 @@ export const RoomsPage: React.FC = () => {
       pushToast({ message: `Recorded ${tVal} °C / ${hVal}% for ${tempRoom.name}` });
       setTempRoom(null);
       await loadData(false);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to record temperature.',
+      });
     } finally {
       setSavingTemp(false);
     }
   };
 
-  const handleAddRoom = async (e: React.FormEvent) => {
+  const openAddRoom = () => {
+    setForm(emptyForm());
+    setFormError('');
+    setRoomModal({ mode: 'add' });
+  };
+
+  const openEditRoom = (room: Room) => {
+    setForm(formFromRoom(room));
+    setFormError('');
+    setRoomModal({ mode: 'edit', room });
+  };
+
+  const validateForm = (): string[] => {
+    const issues: string[] = [];
+    if (!form.name.trim()) issues.push('Room name is required.');
+    if (!form.region.trim()) issues.push('Region (wilaya) is required.');
+    const cap = Number(form.capacityTons);
+    if (Number.isNaN(cap) || cap < 1) issues.push('Capacity must be at least 1 ton.');
+    const temp = Number(form.tempC);
+    if (Number.isNaN(temp) || temp < -10 || temp > 50) {
+      issues.push('Temperature must be between -10 and 50 °C.');
+    }
+    const hum = Number(form.humidity);
+    if (Number.isNaN(hum) || hum < 0 || hum > 100) {
+      issues.push('Humidity must be between 0 and 100%.');
+    }
+    if (Number.isNaN(Number(form.energyCostPerDay)) || Number(form.energyCostPerDay) < 0) {
+      issues.push('Energy cost must be a non-negative number.');
+    }
+    if (form.rented && (Number.isNaN(Number(form.rentPerTonDay)) || Number(form.rentPerTonDay) < 0)) {
+      issues.push('Rent must be a non-negative number.');
+    }
+    if (Number.isNaN(Number(form.transportPerTon)) || Number(form.transportPerTon) < 0) {
+      issues.push('Transport cost must be a non-negative number.');
+    }
+    return issues;
+  };
+
+  const handleSaveRoom = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cap = Number(newCap);
-    if (!newName.trim() || Number.isNaN(cap) || cap < 1) {
-      setAddError('Provide a room name and capacity >= 1 ton.');
+    const issues = validateForm();
+    if (issues.length > 0) {
+      setFormError(issues[0]);
       return;
     }
     setSavingRoom(true);
-    setAddError('');
+    setFormError('');
     try {
-      await saveRoom({
-        name: newName.trim(),
-        region: newRegion,
-        rented: newRented,
-        capacityTons: Math.round(cap),
-        tempC: 6,
-        humidity: 88,
-        energyCostPerDay: Math.max(0, Number(newEnergy) || 0),
-        rentPerTonDay: newRented ? Math.max(0, Number(newRent) || 0) : 0,
-        transportPerTon: Math.max(0, Number(newTransport) || 0),
-      });
-      pushToast({ message: `Cold room ${newName.trim()} added` });
-      setAddOpen(false);
-      setNewName('');
+      if (roomModal?.mode === 'edit' && roomModal.room) {
+        await updateRoom(roomModal.room.id, {
+          name: form.name.trim(),
+          region: form.region.trim(),
+          rented: form.rented,
+          capacityTons: Math.round(Number(form.capacityTons)),
+          tempC: Number(form.tempC),
+          humidity: Number(form.humidity),
+          energyCostPerDay: Math.max(0, Number(form.energyCostPerDay) || 0),
+          rentPerTonDay: Math.max(0, Number(form.rentPerTonDay) || 0),
+          transportPerTon: Math.max(0, Number(form.transportPerTon) || 0),
+        });
+        pushToast({ message: `Cold room ${form.name.trim()} updated` });
+      } else {
+        await saveRoom({
+          name: form.name.trim(),
+          region: form.region.trim(),
+          rented: form.rented,
+          capacityTons: Math.round(Number(form.capacityTons)),
+          tempC: Number(form.tempC),
+          humidity: Number(form.humidity),
+          energyCostPerDay: Math.max(0, Number(form.energyCostPerDay) || 0),
+          rentPerTonDay: form.rented ? Math.max(0, Number(form.rentPerTonDay) || 0) : 0,
+          transportPerTon: Math.max(0, Number(form.transportPerTon) || 0),
+        });
+        pushToast({ message: `Cold room ${form.name.trim()} added` });
+      }
+      setRoomModal(null);
       await loadData(false);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Failed to save the cold room.');
     } finally {
       setSavingRoom(false);
     }
   };
 
+  const handleDeleteRoom = async () => {
+    if (!deleteTarget) return;
+    setDeletingRoom(true);
+    try {
+      await deleteRoom(deleteTarget.id);
+      pushToast({ message: `Cold room ${deleteTarget.name} deleted` });
+      setDeleteTarget(null);
+      if (openRoom?.id === deleteTarget.id) setOpenRoom(null);
+      if (mapRoomId === deleteTarget.id) setMapRoomId(null);
+      await loadData(false);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to delete the cold room.',
+      });
+    } finally {
+      setDeletingRoom(false);
+    }
+  };
+
   if (loading) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {[1, 2, 3, 4].map((i) => (
-          <Card key={i} className="flex flex-col gap-3">
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-10 w-36" />
-          </Card>
-        ))}
+      <div className="flex flex-col gap-5">
+        <Card panel className="flex flex-col gap-2">
+          <Skeleton className="h-5 w-56" />
+          <Skeleton className="h-64 w-full" />
+        </Card>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[1, 2, 3, 4].map((i) => (
+            <Card key={i} className="flex flex-col gap-3">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-10 w-36" />
+            </Card>
+          ))}
+        </div>
       </div>
     );
   }
@@ -169,15 +342,47 @@ export const RoomsPage: React.FC = () => {
   }
 
   const regionsList = Array.from(new Set(rooms.map((r) => r.region)));
+  const regionSuggestions = Array.from(new Set([...regionsList, ...MAPPED_REGIONS]));
   const filteredRooms = rooms.filter((r) => {
     if (ownershipFilter === 'rented' && !r.rented) return false;
     if (ownershipFilter === 'owned' && r.rented) return false;
     if (regionFilter !== 'all' && r.region !== regionFilter) return false;
     return true;
   });
+  const totalCapacityTons = rooms.reduce((a, r) => a + r.capacityTons, 0);
+  const totalFreeTons = rooms.reduce((a, r) => a + r.freeTons, 0);
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Mini map of Algeria */}
+      <Card panel>
+        <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+          <h2 className="text-section-title text-ink m-0 inline-flex items-center gap-2">
+            <MapPin className="w-4 h-4" aria-hidden="true" />
+            Cold rooms across Algeria
+          </h2>
+          <span className="text-secondary text-[13px] tabular-nums" dir="ltr">
+            {rooms.length} rooms · {totalFreeTons.toLocaleString('en-US')} t free of{' '}
+            {totalCapacityTons.toLocaleString('en-US')} t
+          </span>
+        </div>
+        {rooms.length === 0 ? (
+          <p className="text-secondary m-0">
+            No cold rooms yet. Add your first room and it will appear on the map.
+          </p>
+        ) : (
+          <AlgeriaMiniMap
+            rooms={rooms}
+            selectedRoomId={mapRoomId}
+            onSelectRoom={(room) => {
+              setMapRoomId(room.id);
+              setPlannedDaysAdjust(3);
+              setOpenRoom(room);
+            }}
+          />
+        )}
+      </Card>
+
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -202,7 +407,7 @@ export const RoomsPage: React.FC = () => {
           />
         </div>
 
-        <Button variant="primary" onClick={() => setAddOpen(true)}>
+        <Button variant="primary" onClick={openAddRoom}>
           <Plus className="w-4 h-4" aria-hidden="true" />
           {t('actions.addRoom')}
         </Button>
@@ -235,7 +440,10 @@ export const RoomsPage: React.FC = () => {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="text-card-title text-ink">{room.name}</div>
-                      <div className="text-secondary">{room.region}</div>
+                      <div className="text-secondary inline-flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                        {room.region}
+                      </div>
                     </div>
                     <Badge variant={room.rented ? 'medium' : 'surface'}>
                       {room.rented ? 'Rented' : 'Owned'}
@@ -303,6 +511,7 @@ export const RoomsPage: React.FC = () => {
                     variant="primary"
                     onClick={() => {
                       setPlannedDaysAdjust(3);
+                      setMapRoomId(room.id);
                       setOpenRoom(room);
                     }}
                   >
@@ -311,12 +520,39 @@ export const RoomsPage: React.FC = () => {
                   <Button variant="secondary" onClick={() => handleOpenLogTemp(room)}>
                     {t('actions.logTemp')}
                   </Button>
+                  <Button
+                    variant="ghost"
+                    aria-label={`Edit ${room.name}`}
+                    title={`Edit ${room.name}`}
+                    onClick={() => openEditRoom(room)}
+                    className="px-3"
+                  >
+                    <Pencil className="w-4 h-4" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    aria-label={`Delete ${room.name}`}
+                    title={`Delete ${room.name}`}
+                    onClick={() => setDeleteTarget(room)}
+                    className="px-3 text-accent hover:bg-accent-tint"
+                  >
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  </Button>
                 </div>
               </Card>
             </motion.div>
           );
         })}
       </div>
+
+      {filteredRooms.length === 0 ? (
+        <Card panel className="flex flex-col items-start gap-2">
+          <div className="text-card-title text-ink">No rooms match this filter</div>
+          <p className="text-secondary m-0">
+            Try another region or ownership filter, or add a new cold room.
+          </p>
+        </Card>
+      ) : null}
 
       {/* Room Detail Drawer */}
       <Drawer
@@ -341,7 +577,7 @@ export const RoomsPage: React.FC = () => {
                   max={60}
                   value={plannedDaysAdjust}
                   onChange={(e) =>
-                    setPlannedDaysAdjust(Math.max(1, Number(e.target.value) || 1))
+                    setPlannedDaysAdjust(Math.max(1, Math.min(60, Number(e.target.value) || 1)))
                   }
                 />
                 <div className="mt-2 text-[16px] font-bold text-ink tabular-nums" dir="ltr">
@@ -361,7 +597,8 @@ export const RoomsPage: React.FC = () => {
                 <p className="text-secondary m-0">No batches currently stored in this room.</p>
               ) : (
                 openRoom.contents.map((batch, idx) => {
-                  const remainingLifePct = Math.max(15, 85 - idx * 20 - plannedDaysAdjust * 4);
+                  const lifePct = batchRemainingLifePct(batch.entryDate, batch.plannedExit);
+                  const barPct = lifePct ?? 100;
                   return (
                     <Card key={idx} className="flex flex-col gap-2 bg-paper/60">
                       <div className="flex items-center justify-between">
@@ -373,14 +610,19 @@ export const RoomsPage: React.FC = () => {
                         </span>
                       </div>
                       <div className="text-secondary tabular-nums" dir="ltr">
-                        Entry: {batch.entryDate} · Suggested exit within {Math.max(1, plannedDaysAdjust)} d
+                        Entry: {batch.entryDate} ·{' '}
+                        {lifePct === null
+                          ? 'Schedule unknown'
+                          : lifePct <= 0
+                            ? 'Past planned exit'
+                            : `${Math.max(1, lifePct)}% of holding window left`}
                       </div>
                       <div className="h-2 bg-surface-2 rounded-chip overflow-hidden">
                         <div
                           className={`h-full rounded-chip ${
-                            remainingLifePct < 35 ? 'bg-accent' : 'bg-ok'
-                          }`}
-                          style={{ width: `${remainingLifePct}%` }}
+                            lifePct !== null && lifePct < 35 ? 'bg-accent' : 'bg-ok'
+                          } ${lifePct === null ? 'opacity-30' : ''}`}
+                          style={{ width: `${barPct}%` }}
                         />
                       </div>
                     </Card>
@@ -433,78 +675,140 @@ export const RoomsPage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Add room Modal */}
+      {/* Add / Edit room Modal */}
       <Modal
-        open={addOpen}
-        onClose={() => setAddOpen(false)}
-        title={t('actions.addRoom')}
+        open={Boolean(roomModal)}
+        onClose={() => {
+          if (!savingRoom) setRoomModal(null);
+        }}
+        title={roomModal?.mode === 'edit' ? `Edit cold room · ${roomModal.room?.name}` : t('actions.addRoom')}
       >
-        <form onSubmit={handleAddRoom} className="flex flex-col gap-3" noValidate>
-          {addError ? (
+        <form onSubmit={handleSaveRoom} className="flex flex-col gap-3" noValidate>
+          {formError ? (
             <div className="text-[13px] font-semibold text-accent" aria-live="polite">
-              {addError}
+              {formError}
             </div>
           ) : null}
           <Input
             label="Room name"
             placeholder="e.g. Cold room AD-R3"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
+            value={form.name}
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           />
-          <Select
-            label="Region"
-            value={newRegion}
-            onChange={(e) => setNewRegion(e.target.value)}
-            options={[
-              { value: 'Ain Defla', label: 'Ain Defla' },
-              { value: 'Batna', label: 'Batna' },
-              { value: 'Oran', label: 'Oran' },
-              { value: 'El Oued', label: 'El Oued' },
-            ]}
-          />
+          <div>
+            <Input
+              label="Region (wilaya)"
+              placeholder="e.g. Ain Defla"
+              list="gf-region-options"
+              value={form.region}
+              onChange={(e) => setForm((f) => ({ ...f, region: e.target.value }))}
+            />
+            <datalist id="gf-region-options">
+              {regionSuggestions.map((reg) => (
+                <option key={reg} value={reg} />
+              ))}
+            </datalist>
+            <p className="text-[12px] text-muted mt-1 mb-0">
+              Type any wilaya. Rooms in mapped wilayas appear on the mini map.
+            </p>
+          </div>
           <label className="flex items-center gap-2 min-h-[44px] cursor-pointer text-[14px] font-medium">
             <input
               type="checkbox"
-              checked={newRented}
-              onChange={(e) => setNewRented(e.target.checked)}
+              checked={form.rented}
+              onChange={(e) => setForm((f) => ({ ...f, rented: e.target.checked }))}
               className="w-4 h-4"
             />
             Rented third-party room
           </label>
-          <Input
-            label="Capacity (tons)"
-            type="number"
-            min={1}
-            value={newCap}
-            onChange={(e) => setNewCap(e.target.value)}
-          />
           <div className="grid grid-cols-2 gap-3">
             <Input
-              label={newRented ? 'Rent (DZD/t/day)' : 'Energy (DZD/day)'}
+              label="Capacity (tons)"
               type="number"
-              min={0}
-              value={newRented ? newRent : newEnergy}
-              onChange={(e) =>
-                newRented ? setNewRent(e.target.value) : setNewEnergy(e.target.value)
-              }
+              min={1}
+              value={form.capacityTons}
+              onChange={(e) => setForm((f) => ({ ...f, capacityTons: e.target.value }))}
             />
             <Input
               label="Transport (DZD/t)"
               type="number"
               min={0}
-              value={newTransport}
-              onChange={(e) => setNewTransport(e.target.value)}
+              value={form.transportPerTon}
+              onChange={(e) => setForm((f) => ({ ...f, transportPerTon: e.target.value }))}
             />
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Target temperature (°C)"
+              type="number"
+              step="0.5"
+              min={-10}
+              max={50}
+              value={form.tempC}
+              onChange={(e) => setForm((f) => ({ ...f, tempC: e.target.value }))}
+            />
+            <Input
+              label="Target humidity (%)"
+              type="number"
+              min={0}
+              max={100}
+              value={form.humidity}
+              onChange={(e) => setForm((f) => ({ ...f, humidity: e.target.value }))}
+            />
+          </div>
+          <Input
+            label={form.rented ? 'Rent (DZD/t/day)' : 'Energy (DZD/day)'}
+            type="number"
+            min={0}
+            value={form.rented ? form.rentPerTonDay : form.energyCostPerDay}
+            onChange={(e) =>
+              form.rented
+                ? setForm((f) => ({ ...f, rentPerTonDay: e.target.value }))
+                : setForm((f) => ({ ...f, energyCostPerDay: e.target.value }))
+            }
+          />
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" onClick={() => setAddOpen(false)}>
+            <Button variant="secondary" onClick={() => setRoomModal(null)}>
               {t('actions.cancel')}
             </Button>
             <Button type="submit" variant="primary" loading={savingRoom}>
-              {t('actions.save')}
+              {roomModal?.mode === 'edit' ? t('actions.save') : t('actions.addRoom')}
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Delete confirmation Modal */}
+      <Modal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete cold room"
+      >
+        {deleteTarget ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-body m-0">
+              Delete <strong>{deleteTarget.name}</strong> ({deleteTarget.region},{' '}
+              {deleteTarget.capacityTons} t)?
+            </p>
+            {deleteTarget.contents.length > 0 ? (
+              <div className="p-3 rounded-btn bg-accent-tint border border-accent flex items-start gap-2">
+                <TriangleAlert className="w-4 h-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
+                <span className="text-[13.5px] text-ink">
+                  This room still holds {deleteTarget.contents.reduce((a, c) => a + c.tons, 0)} t of
+                  stored batches. Those batch records will be removed with the room.
+                </span>
+              </div>
+            ) : null}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="secondary" onClick={() => setDeleteTarget(null)}>
+                {t('actions.cancel')}
+              </Button>
+              <Button variant="primary" loading={deletingRoom} onClick={() => void handleDeleteRoom()}>
+                Delete room
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </Modal>
     </div>
   );

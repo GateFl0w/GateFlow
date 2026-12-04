@@ -4,6 +4,7 @@ import {
   applyConsolidationMove,
   createLoad,
   createRoom,
+  deleteRoom as deleteRoomService,
   extractDraftFromText,
   getBenchmarkReport,
   getForecastReport,
@@ -61,6 +62,12 @@ export async function patchRoom(req: Request, res: Response): Promise<void> {
   const roomId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const input = updateRoomSchema.parse(req.body);
   res.json(await updateRoom(prisma, roomId, input));
+}
+
+// Handle DELETE /api/rooms/:id.
+export async function deleteRoom(req: Request, res: Response): Promise<void> {
+  const roomId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  res.json(await deleteRoomService(prisma, roomId));
 }
 
 // Handle GET /api/loads.

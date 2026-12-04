@@ -19,12 +19,12 @@ export const ToastContainer: React.FC = () => {
         {toasts.map((toast) => (
           <ToastItem
             key={toast.id}
-            id={toast.id}
+            toastId={toast.id}
             message={toast.message}
             actionLabel={toast.actionLabel}
             actionHref={toast.actionHref}
             prefersReduced={Boolean(prefersReduced)}
-            onDismiss={() => dismissToast(toast.id)}
+            onDismiss={dismissToast}
           />
         ))}
       </AnimatePresence>
@@ -33,25 +33,31 @@ export const ToastContainer: React.FC = () => {
 };
 
 interface ToastItemProps {
-  id: string;
+  toastId: string;
   message: string;
   actionLabel?: string;
   actionHref?: string;
   prefersReduced: boolean;
-  onDismiss: () => void;
+  onDismiss: (id: string) => void;
 }
 
 const ToastItem: React.FC<ToastItemProps> = ({
+  toastId,
   message,
   actionLabel,
   actionHref,
   prefersReduced,
   onDismiss,
 }) => {
+  // Bind the stable dismiss callback to this toast once so the auto-dismiss
+  // timer never restarts when the container re-renders.
+  const dismiss = React.useCallback(() => onDismiss(toastId), [onDismiss, toastId]);
+
   useEffect(() => {
-    const timer = setTimeout(onDismiss, 4000);
+    const timer = setTimeout(dismiss, 4000);
     return () => clearTimeout(timer);
-  }, [onDismiss]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toastId]);
 
   return (
     <motion.div
@@ -67,7 +73,7 @@ const ToastItem: React.FC<ToastItemProps> = ({
       {actionLabel && actionHref ? (
         <Link
           to={actionHref}
-          onClick={onDismiss}
+          onClick={() => dismiss()}
           className="text-[13px] font-semibold text-medium underline underline-offset-2 whitespace-nowrap min-h-[44px] inline-flex items-center px-1"
         >
           {actionLabel}
@@ -75,7 +81,7 @@ const ToastItem: React.FC<ToastItemProps> = ({
       ) : null}
       <button
         type="button"
-        onClick={onDismiss}
+        onClick={() => dismiss()}
         aria-label="Dismiss notification"
         className="w-8 h-8 inline-flex items-center justify-center rounded text-paper/80 hover:text-paper shrink-0"
       >

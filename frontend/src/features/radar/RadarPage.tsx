@@ -65,13 +65,17 @@ export const RadarPage: React.FC = () => {
 
   const openBookModal = (region: string, week: string, over: number) => {
     const candidate = data?.rooms.find((r) => r.region === region) ?? data?.rooms[0];
-    setSelectedRoomName(candidate?.name ?? 'Batna R1');
+    setSelectedRoomName(candidate?.name ?? '');
     setBookTons(String(over));
     setBookModal({ region, week, over });
   };
 
   const handleConfirmBook = async () => {
     if (!bookModal) return;
+    if (!selectedRoomName) {
+      pushToast({ message: 'Select a cold room to pre-book first.' });
+      return;
+    }
     setSubmitting(true);
     try {
       const tons = Math.max(1, Number(bookTons) || bookModal.over);
@@ -79,6 +83,10 @@ export const RadarPage: React.FC = () => {
       pushToast({ message: `Booked ${tons} t in ${selectedRoomName} (simulated)` });
       setBookModal(null);
       await fetchRadar(false);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to record the booking.',
+      });
     } finally {
       setSubmitting(false);
     }
@@ -94,6 +102,10 @@ export const RadarPage: React.FC = () => {
       pushToast({ message: `Routed ${routeModal.over} t to ${plant.name} (simulated)` });
       setRouteModal(null);
       await fetchRadar(false);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to record the routing decision.',
+      });
     } finally {
       setSubmitting(false);
     }
@@ -348,6 +360,7 @@ export const RadarPage: React.FC = () => {
             <Select
               label="Candidate room"
               value={selectedRoomName}
+              placeholder="Select a room to pre-book"
               onChange={(e) => setSelectedRoomName(e.target.value)}
               options={data.rooms.map((r) => ({
                 value: r.name,

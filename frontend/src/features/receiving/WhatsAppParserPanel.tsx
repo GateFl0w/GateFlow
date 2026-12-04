@@ -16,6 +16,7 @@ export interface WhatsAppParserPanelProps {
 export const WhatsAppParserPanel: React.FC<WhatsAppParserPanelProps> = ({ onLoadConfirmed }) => {
   const { t } = useTranslation();
   const pushToast = useAppStore((s) => s.pushToast);
+  const crops = useAppStore((s) => s.crops);
 
   const [message, setMessage] = useState(
     'Salam, 28 t red tomato from Ain Defla ready in 2 hours'
@@ -40,6 +41,10 @@ export const WhatsAppParserPanel: React.FC<WhatsAppParserPanelProps> = ({ onLoad
       const parsed = await parseWhatsApp(message);
       setDraft(parsed);
       setEditing(false);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to read the message.',
+      });
     } finally {
       setParsing(false);
     }
@@ -61,6 +66,10 @@ export const WhatsAppParserPanel: React.FC<WhatsAppParserPanelProps> = ({ onLoad
       setDraft(null);
       setEditing(false);
       onLoadConfirmed();
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to add the load from the draft.',
+      });
     } finally {
       setSaving(false);
     }
@@ -122,11 +131,10 @@ export const WhatsAppParserPanel: React.FC<WhatsAppParserPanelProps> = ({ onLoad
                 label="Crop"
                 value={draft.crop}
                 onChange={(e) => setDraft({ ...draft, crop: e.target.value })}
-                options={[
-                  { value: 'tomato', label: 'Tomato' },
-                  { value: 'potato', label: 'Potato' },
-                  { value: 'apple', label: 'Apple' },
-                ]}
+                options={crops.map((c) => ({
+                  value: c.id,
+                  label: c.name.charAt(0).toUpperCase() + c.name.slice(1),
+                }))}
               />
               <Input
                 label="Tons"

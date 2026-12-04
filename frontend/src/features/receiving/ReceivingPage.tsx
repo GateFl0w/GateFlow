@@ -82,7 +82,7 @@ export const ReceivingPage: React.FC = () => {
         if (elapsed < 400) await new Promise((r) => setTimeout(r, 400 - elapsed));
       }
       setBoard(res);
-      setYardTempInput(String(res.settings.yardTempC));
+      if (isInitial) setYardTempInput(String(res.settings.yardTempC));
       setSelectedLoadId((prev) => {
         const fromParam = searchParams.get('load');
         if (fromParam && res.loads.some((l) => l.id === fromParam)) return fromParam;
@@ -99,9 +99,9 @@ export const ReceivingPage: React.FC = () => {
 
   useEffect(() => {
     void fetchBoard(board === null);
-  }, [loadsCount]);
+  }, [loadsCount, searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Trigger 8.6 Approve Sequence
+  // Trigger 8.6 Approve Sequence. Returns true when approval fully succeeded.
   const runApproveSequence = async (decision: Decision, load: Load) => {
     if (decision.action === 'DIVERT') {
       setDivertPendingDirect({ decision, load });
@@ -110,37 +110,50 @@ export const ReceivingPage: React.FC = () => {
     await executeApprove(decision);
   };
 
-  const executeApprove = async (decision: Decision) => {
+  const executeApprove = async (decision: Decision): Promise<boolean> => {
     const stepDelay = (ms: number) =>
       new Promise((r) => setTimeout(r, prefersReduced ? 40 : ms));
 
     setApprovePhase((p) => ({ ...p, [decision.id]: 'spinning' }));
     await stepDelay(300);
 
-    const res = await decide(decision.id, 'approve');
+    try {
+      const res = await decide(decision.id, 'approve');
 
-    setApprovePhase((p) => ({ ...p, [decision.id]: 'checked' }));
-    await stepDelay(200);
+      setApprovePhase((p) => ({ ...p, [decision.id]: 'checked' }));
+      await stepDelay(200);
 
-    setApprovePhase((p) => ({ ...p, [decision.id]: 'collapsing' }));
-    await stepDelay(350);
+      setApprovePhase((p) => ({ ...p, [decision.id]: 'collapsing' }));
+      await stepDelay(350);
 
-    setApprovePhase((p) => {
-      const next = { ...p };
-      delete next[decision.id];
-      return next;
-    });
+      setApprovePhase((p) => {
+        const next = { ...p };
+        delete next[decision.id];
+        return next;
+      });
 
-    setRecentApprovedId(decision.id);
-    setTimeout(() => setRecentApprovedId(null), 1200);
+      setRecentApprovedId(decision.id);
+      setTimeout(() => setRecentApprovedId(null), 1200);
 
-    pushToast({
-      message: `Approved ${res.passport.loadId} · Passport ${res.passport.id} created`,
-      actionLabel: t('actions.viewPassport'),
-      actionHref: `/passports/${res.passport.id}`,
-    });
+      pushToast({
+        message: `Approved ${res.passport.loadId} · Passport ${res.passport.id} created`,
+        actionLabel: t('actions.viewPassport'),
+        actionHref: `/passports/${res.passport.id}`,
+      });
 
-    await fetchBoard(false);
+      await fetchBoard(false);
+      return true;
+    } catch (err) {
+      setApprovePhase((p) => {
+        const next = { ...p };
+        delete next[decision.id];
+        return next;
+      });
+      pushToast({
+        message: err instanceof Error ? err.message : 'Approval failed. Please try again.',
+      });
+      return false;
+    }
   };
 
   const openChangeModal = (decision: Decision, load: Load) => {
@@ -157,6 +170,10 @@ export const ReceivingPage: React.FC = () => {
     if (!changeTarget) return;
     if (changeAction === 'DIVERT' && !divertConfirmOpen) {
       setDivertConfirmOpen(true);
+      return;
+    }
+    if (changeAction === 'COLD_ROOM' && !changeRoomId) {
+      pushToast({ message: 'Select a cold room with enough free space first.' });
       return;
     }
 
@@ -177,33 +194,62 @@ export const ReceivingPage: React.FC = () => {
         actionHref: `/passports/${res.passport.id}`,
       });
       await fetchBoard(false);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to change the decision.',
+      });
     } finally {
       setSubmittingChange(false);
     }
   };
 
   const handleBreakdown = async () => {
-    await setCapacity(0.4, null);
-    await fetchBoard(false);
+    try {
+      await setCapacity(0.4, null);
+      await fetchBoard(false);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to record the breakdown.',
+      });
+    }
   };
 
   const handleLineStopped = async (hoursStr: string) => {
     setStoppedSelect(hoursStr);
-    await setCapacity(1.0, Number(hoursStr));
-    await fetchBoard(false);
+    try {
+      await setCapacity(1.0, Number(hoursStr));
+      await fetchBoard(false);
+    } catch (err) {
+      setStoppedSelect('');
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to record the line stop.',
+      });
+    }
   };
 
   const handleRestored = async () => {
-    await setCapacity(0, null);
-    await fetchBoard(false);
+    try {
+      await setCapacity(0, null);
+      await fetchBoard(false);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to record the recovery.',
+      });
+    }
   };
 
   const handleTempChange = async (val: string) => {
     setYardTempInput(val);
     const num = Number(val);
     if (!Number.isNaN(num) && num >= 0 && num <= 55) {
-      await setYardTemp(num);
-      await fetchBoard(false);
+      try {
+        await setYardTemp(num);
+        await fetchBoard(false);
+      } catch (err) {
+        pushToast({
+          message: err instanceof Error ? err.message : 'Failed to update the yard temperature.',
+        });
+      }
     }
   };
 
@@ -794,6 +840,7 @@ export const ReceivingPage: React.FC = () => {
               <Select
                 label="Select cold room"
                 value={changeRoomId}
+                placeholder="No room selected — pick one with enough free space"
                 onChange={(e) => {
                   setChangeRoomId(e.target.value);
                   setChangeDirty(true);
@@ -872,8 +919,8 @@ export const ReceivingPage: React.FC = () => {
               onClick={async () => {
                 if (divertPendingDirect) {
                   const target = divertPendingDirect;
-                  setDivertPendingDirect(null);
-                  await executeApprove(target.decision);
+                  const ok = await executeApprove(target.decision);
+                  if (ok) setDivertPendingDirect(null);
                 } else {
                   await handleConfirmChange();
                 }

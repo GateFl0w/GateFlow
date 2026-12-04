@@ -1279,6 +1279,92 @@ export async function logRoomTemp(roomId: string, tempC: number, humidity: numbe
   return updatedRooms.find((r) => r.id === roomId);
 }
 
+export interface RoomEditInput {
+  name?: string;
+  region?: string;
+  rented?: boolean;
+  capacityTons?: number;
+  tempC?: number;
+  humidity?: number;
+  energyCostPerDay?: number;
+  rentPerTonDay?: number;
+  transportPerTon?: number;
+}
+
+export async function updateRoom(roomId: string, input: RoomEditInput) {
+  if (await useBackend()) {
+    const res = await apiFetch<{ room: any }>(`/rooms/${roomId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.rented !== undefined ? { isRented: input.rented } : {}),
+        ...(input.capacityTons !== undefined ? { capacityTons: input.capacityTons } : {}),
+        ...(input.tempC !== undefined ? { targetTempC: input.tempC } : {}),
+        ...(input.humidity !== undefined ? { targetHumidityPct: input.humidity } : {}),
+        ...(input.rentPerTonDay !== undefined ? { rentPerTonDayDzd: input.rentPerTonDay } : {}),
+        ...(input.energyCostPerDay !== undefined && input.capacityTons
+          ? {
+              energyCostPerTonDayDzd: Math.round(
+                input.energyCostPerDay / Math.max(1, input.capacityTons)
+              ),
+            }
+          : {}),
+      }),
+    });
+    return mapBackendRoom(res.room);
+  }
+
+  await waitFakeLatency();
+  const s = useAppStore.getState();
+  const usedTons = (() => {
+    const room = s.rooms.find((r) => r.id === roomId);
+    if (!room) return 0;
+    return Math.max(0, room.capacityTons - room.freeTons);
+  })();
+  const updatedRooms = s.rooms.map((r) => {
+    if (r.id !== roomId) return r;
+    const newCapacity = input.capacityTons ?? r.capacityTons;
+    return {
+      ...r,
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.region !== undefined ? { region: input.region } : {}),
+      ...(input.rented !== undefined ? { rented: input.rented } : {}),
+      ...(input.capacityTons !== undefined
+        ? { capacityTons: newCapacity, freeTons: Math.max(0, newCapacity - usedTons) }
+        : {}),
+      ...(input.tempC !== undefined ? { tempC: input.tempC } : {}),
+      ...(input.humidity !== undefined ? { humidity: input.humidity } : {}),
+      ...(input.energyCostPerDay !== undefined
+        ? { energyCostPerDay: input.energyCostPerDay }
+        : {}),
+      ...(input.rentPerTonDay !== undefined ? { rentPerTonDay: input.rentPerTonDay } : {}),
+      ...(input.transportPerTon !== undefined
+        ? { transportPerTon: input.transportPerTon }
+        : {}),
+    };
+  });
+  useAppStore.setState({ rooms: updatedRooms });
+  s.recomputeBoard();
+  return updatedRooms.find((r) => r.id === roomId);
+}
+
+export async function deleteRoom(roomId: string) {
+  if (await useBackend()) {
+    await apiFetch(`/rooms/${roomId}`, { method: 'DELETE' });
+    return;
+  }
+
+  await waitFakeLatency(120, 220);
+  const s = useAppStore.getState();
+  const room = s.rooms.find((r) => r.id === roomId);
+  useAppStore.setState({ rooms: s.rooms.filter((r) => r.id !== roomId) });
+  s.recomputeBoard();
+  s.addNotification({
+    message: `Deleted cold room ${room?.name ?? roomId}`,
+    kind: 'decision',
+  });
+}
+
 export async function getPassports() {
   if (await useBackend()) {
     const res = await apiFetch<{ passports: any[] }>('/passports');

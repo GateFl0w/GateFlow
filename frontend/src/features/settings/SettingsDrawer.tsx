@@ -25,17 +25,24 @@ export const SettingsDrawer: React.FC = () => {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // Sync drafts from the store only when the drawer opens. Store updates that
+  // happen while the drawer is open (board recompute, etc.) must not overwrite
+  // the user's unsaved edits.
+  const prevOpenRef = React.useRef(false);
   useEffect(() => {
-    if (open) {
+    if (open && !prevOpenRef.current) {
       setDraftCrops(structuredClone(storeCrops));
       setDraftSettings({ ...storeSettings });
       setDirty(false);
     }
-  }, [open, storeCrops, storeSettings]);
+    prevOpenRef.current = open;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const activeCrop = draftCrops.find((c) => c.id === selectedCropId) ?? draftCrops[0];
 
   const updateActiveCrop = (updater: (crop: CropProfile) => CropProfile) => {
+    if (!activeCrop) return;
     setDirty(true);
     setDraftCrops((prev) =>
       prev.map((c) => (c.id === activeCrop.id ? updater(c) : c))
@@ -43,12 +50,31 @@ export const SettingsDrawer: React.FC = () => {
   };
 
   const handleSave = async () => {
+    if (!activeCrop) return;
+    if (activeCrop.tempMin > activeCrop.tempMax) {
+      pushToast({ message: `${activeCrop.name}: temp min must be ≤ temp max.` });
+      return;
+    }
+    if (activeCrop.humidityMin > activeCrop.humidityMax) {
+      pushToast({ message: `${activeCrop.name}: humidity min must be ≤ humidity max.` });
+      return;
+    }
     setSaving(true);
     try {
-      await saveSettings(draftCrops, draftSettings);
+      // Keep loss tables monotonic in risk so the planner's interpolation behaves.
+      const normalizedCrops = draftCrops.map((c) => ({
+        ...c,
+        lossTable: [...c.lossTable].sort((a, b) => a[0] - b[0]),
+      }));
+      await saveSettings(normalizedCrops, draftSettings);
+      setDraftCrops(normalizedCrops);
       setDirty(false);
       pushToast({ message: 'Settings saved and board recomputed.' });
       setOpen(false);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to save settings.',
+      });
     } finally {
       setSaving(false);
     }
@@ -62,6 +88,10 @@ export const SettingsDrawer: React.FC = () => {
       setDraftSettings({ ...res.settings });
       setDirty(false);
       pushToast({ message: 'Crop profiles and assumptions reset to defaults.' });
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to reset to defaults.',
+      });
     } finally {
       setSaving(false);
     }
@@ -74,10 +104,16 @@ export const SettingsDrawer: React.FC = () => {
       setDirty(false);
       setOpen(false);
       pushToast({ message: 'Demo state reset to initial seed data.' });
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to reset the demo state.',
+      });
     } finally {
       setSaving(false);
     }
   };
+
+  if (!activeCrop) return null;
 
   const lossChartData = activeCrop.lossTable.map(([risk, lossPct]) => ({
     risk,

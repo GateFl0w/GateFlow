@@ -6,6 +6,7 @@ import {
   DecisionLevel,
   LineEventType,
   OperatorRole,
+  Prisma,
   PrismaClient,
   RoomStatus,
   SiteType,
@@ -167,6 +168,7 @@ export async function updateRoom(prisma: PrismaClient, roomId: string, input: Up
       where: { id: roomId },
       data: {
         ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.isRented !== undefined ? { isRented: input.isRented } : {}),
         ...(input.capacityTons !== undefined ? { capacityTons: input.capacityTons } : {}),
         ...(input.targetTempC !== undefined ? { targetTempC: input.targetTempC } : {}),
         ...(input.targetHumidityPct !== undefined
@@ -205,6 +207,46 @@ export async function updateRoom(prisma: PrismaClient, roomId: string, input: Up
     },
     assumption: true,
   };
+}
+
+// Delete a cold room. Refuses when the room still holds active batch
+// allocations, or when other records (decisions, passports, moves) reference it.
+export async function deleteRoom(prisma: PrismaClient, roomId: string) {
+  const existing = await prisma.coldRoom.findUnique({
+    where: { id: roomId },
+    include: {
+      allocations: { where: { status: AllocationStatus.ACTIVE } },
+    },
+  });
+  if (!existing) {
+    throw new AppError(404, 'ROOM_NOT_FOUND', `ColdRoom "${roomId}" not found`);
+  }
+
+  if (existing.allocations.length > 0) {
+    throw new AppError(
+      409,
+      'ROOM_NOT_EMPTY',
+      `Room "${existing.name}" still holds ${existing.allocations.length} active batch allocation(s) and cannot be deleted`
+    );
+  }
+
+  try {
+    await prisma.coldRoom.delete({ where: { id: roomId } });
+  } catch (err) {
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === 'P2003'
+    ) {
+      throw new AppError(
+        409,
+        'ROOM_IN_USE',
+        `Room "${existing.name}" is referenced by other records and cannot be deleted`
+      );
+    }
+    throw err;
+  }
+
+  return { deleted: true, id: roomId };
 }
 
 // List batches/loads ordered by queue position and arrival time.

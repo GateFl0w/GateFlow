@@ -1,27 +1,80 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Copy, Download, FileWarning, QrCode } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
+import { getPassports } from '../../api/client';
+import type { Passport } from '../../data/types';
 import { useAppStore } from '../../store/useAppStore';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { Skeleton } from '../../components/ui/Skeleton';
 import { downloadPassportPdf } from './passportPdf';
 
 export const PassportDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const passports = useAppStore((s) => s.passports);
+  const storePassports = useAppStore((s) => s.passports);
+  const setStorePassports = useAppStore.setState;
   const pushToast = useAppStore((s) => s.pushToast);
 
-  const passport = passports.find((p) => p.id === id);
+  const [fetched, setFetched] = useState<Passport | null>(null);
+  const [fetchFailed, setFetchFailed] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const passport = storePassports.find((p) => p.id === id) ?? fetched;
+
+  // The passports list loads through getPassports() without syncing the store,
+  // so a direct link or page reload would otherwise show "not found" for a
+  // passport that exists in the backend. Fetch it on demand instead.
+  useEffect(() => {
+    if (!id || passport) return;
+    let active = true;
+    setLoading(true);
+    getPassports()
+      .then((all) => {
+        if (!active) return;
+        const match = all.find((p) => p.id === id) ?? null;
+        setFetched(match);
+        if (match) {
+          setStorePassports((s) =>
+            s.passports.some((p) => p.id === match.id)
+              ? { passports: s.passports }
+              : { passports: [match, ...s.passports] }
+          );
+        }
+      })
+      .catch(() => {
+        if (active) setFetchFailed(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, passport]);
+
+  if (loading && !passport) {
+    return (
+      <div className="flex flex-col gap-4 max-w-[760px] mx-auto">
+        <Skeleton className="h-10 w-48" />
+        <Skeleton className="h-96 w-full" />
+      </div>
+    );
+  }
 
   if (!passport) {
     return (
       <EmptyState
         icon={FileWarning}
         title="Passport not found"
-        help="This synthetic passport does not exist in the current in-memory session."
+        help={
+          fetchFailed
+            ? 'The passport service is unreachable right now. Please try again later.'
+            : 'This synthetic passport does not exist in the current in-memory session.'
+        }
         actionLabel="Back to Passports"
         onAction={() => navigate('/passports')}
       />
@@ -34,6 +87,16 @@ export const PassportDetailPage: React.FC = () => {
       pushToast({ message: `Copied link for ${passport.id}` });
     } catch {
       pushToast({ message: window.location.href });
+    }
+  };
+
+  const handleDownloadPdf = () => {
+    try {
+      void downloadPassportPdf(passport);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to generate the PDF.',
+      });
     }
   };
 
@@ -59,7 +122,7 @@ export const PassportDetailPage: React.FC = () => {
             <Copy className="w-4 h-4" aria-hidden="true" />
             {t('actions.copyLink')}
           </Button>
-          <Button variant="primary" onClick={() => downloadPassportPdf(passport)}>
+          <Button variant="primary" onClick={handleDownloadPdf}>
             <Download className="w-4 h-4" aria-hidden="true" />
             {t('actions.downloadPdf')}
           </Button>

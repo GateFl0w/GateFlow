@@ -27,11 +27,14 @@ export const AllocatorPage: React.FC = () => {
   const [originWilaya, setOriginWilaya] = useState('Oran');
   const [ripeness, setRipeness] = useState<Ripeness>('green');
   const [durationDays, setDurationDays] = useState('14');
-  const [arrivalDate, setArrivalDate] = useState('2026-12-04');
+  const [arrivalDate, setArrivalDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const [initialLoading, setInitialLoading] = useState(true);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
   const [result, setResult] = useState<AllocationOutput | null>(null);
   const [lastBatch, setLastBatch] = useState<AllocatorBatch | null>(null);
   const [expandedRoomId, setExpandedRoomId] = useState<string | null>(null);
@@ -41,12 +44,14 @@ export const AllocatorPage: React.FC = () => {
   const [applyingMove, setApplyingMove] = useState(false);
 
   const selectedCrop = crops.find((c) => c.id === cropId) ?? crops[0];
-  const hasRipenessVariants =
-    selectedCrop.shelfLifeHours.green !== selectedCrop.shelfLifeHours.turning ||
-    selectedCrop.shelfLifeHours.turning !== selectedCrop.shelfLifeHours.red;
+  const hasRipenessVariants = selectedCrop
+    ? selectedCrop.shelfLifeHours.green !== selectedCrop.shelfLifeHours.turning ||
+      selectedCrop.shelfLifeHours.turning !== selectedCrop.shelfLifeHours.red
+    : false;
 
   const runSearch = async (batch: AllocatorBatch, skeletonMinMs = 600) => {
     setSearching(true);
+    setSearchError('');
     try {
       const start = Date.now();
       const res = await allocate(batch);
@@ -56,6 +61,8 @@ export const AllocatorPage: React.FC = () => {
       }
       setResult(res);
       setLastBatch(batch);
+    } catch (err) {
+      setSearchError(err instanceof Error ? err.message : 'Unable to search cold rooms.');
     } finally {
       setSearching(false);
     }
@@ -125,6 +132,10 @@ export const AllocatorPage: React.FC = () => {
         actionHref: `/passports/${passport.id}`,
       });
       await runSearch(lastBatch, 200);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to approve the allocation.',
+      });
     } finally {
       setApprovingRoomId(null);
     }
@@ -140,6 +151,10 @@ export const AllocatorPage: React.FC = () => {
       });
       setConfirmMove(null);
       if (lastBatch) await runSearch(lastBatch, 200);
+    } catch (err) {
+      pushToast({
+        message: err instanceof Error ? err.message : 'Failed to apply the consolidation move.',
+      });
     } finally {
       setApplyingMove(false);
     }
@@ -239,6 +254,12 @@ export const AllocatorPage: React.FC = () => {
                 Cost minimisation (mock of the MILP solver). Values are assumptions.
               </span>
             </div>
+
+            {searchError && !searching && !initialLoading ? (
+              <div className="text-[13px] font-semibold text-accent mb-2" aria-live="polite">
+                {searchError}
+              </div>
+            ) : null}
 
             {initialLoading || searching ? (
               <div className="flex flex-col gap-3">

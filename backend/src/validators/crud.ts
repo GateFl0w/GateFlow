@@ -16,6 +16,7 @@ export const createRoomSchema = z.object({
 // Validate PATCH /api/rooms/:id payload including optional manual temperature log.
 export const updateRoomSchema = z.object({
   name: z.string().min(1).optional(),
+  isRented: z.boolean().optional(),
   capacityTons: z.number().positive().optional(),
   targetTempC: z.number().optional(),
   targetHumidityPct: z.number().min(0).max(100).optional(),

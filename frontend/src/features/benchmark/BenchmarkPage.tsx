@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Minus, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { runBenchmark } from '../../api/client';
 import type { BenchmarkResult, BenchmarkScenario } from '../../data/types';
+import { useAppStore } from '../../store/useAppStore';
 import { HONEST_LIMITATIONS, SCENARIO_BATCH_COUNT } from '../../engine/simulate';
 import { BenchmarkBars } from '../../components/charts/BenchmarkBars';
 import { Button } from '../../components/ui/Button';
@@ -21,19 +22,26 @@ export const BenchmarkPage: React.FC = () => {
   const [running, setRunning] = useState(false);
   const [progressBatch, setProgressBatch] = useState(0);
   const [result, setResult] = useState<BenchmarkResult | null>(null);
+  const [error, setError] = useState('');
+  const pushToast = useAppStore((s) => s.pushToast);
 
   const totalBatches = SCENARIO_BATCH_COUNT[scenario];
 
   useEffect(() => {
     let active = true;
     const init = async () => {
-      const start = Date.now();
-      const res = await runBenchmark('batches_30', 50);
-      const elapsed = Date.now() - start;
-      if (elapsed < 400) await new Promise((r) => setTimeout(r, 400 - elapsed));
-      if (active) {
-        setResult(res);
-        setInitialLoading(false);
+      try {
+        const start = Date.now();
+        const res = await runBenchmark('batches_30', 50);
+        const elapsed = Date.now() - start;
+        if (elapsed < 400) await new Promise((r) => setTimeout(r, 400 - elapsed));
+        if (active) setResult(res);
+      } catch (err) {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Unable to run the benchmark.');
+        }
+      } finally {
+        if (active) setInitialLoading(false);
       }
     };
     void init();
@@ -44,6 +52,7 @@ export const BenchmarkPage: React.FC = () => {
 
   const handleRun = async () => {
     setRunning(true);
+    setError('');
     setProgressBatch(1);
 
     const totalDuration = prefersReduced ? 300 : 2500;
@@ -53,14 +62,21 @@ export const BenchmarkPage: React.FC = () => {
     // Drive real simulate() alongside progress replay
     const simPromise = runBenchmark(scenario, Number(seeds));
 
-    for (let i = 1; i <= steps; i++) {
-      await new Promise((r) => setTimeout(r, stepMs));
-      setProgressBatch(Math.max(1, Math.round((i / steps) * totalBatches)));
-    }
+    try {
+      for (let i = 1; i <= steps; i++) {
+        await new Promise((r) => setTimeout(r, stepMs));
+        setProgressBatch(Math.max(1, Math.round((i / steps) * totalBatches)));
+      }
 
-    const res = await simPromise;
-    setResult(res);
-    setRunning(false);
+      const res = await simPromise;
+      setResult(res);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Benchmark run failed.';
+      setError(message);
+      pushToast({ message });
+    } finally {
+      setRunning(false);
+    }
   };
 
   if (initialLoading) {
@@ -69,6 +85,29 @@ export const BenchmarkPage: React.FC = () => {
         <Skeleton className="h-20 w-full" />
         <Skeleton className="h-64 w-full" />
       </div>
+    );
+  }
+
+  if (error && !result) {
+    return (
+      <Card panel className="flex flex-col items-start gap-3">
+        <div className="text-card-title text-accent">{error}</div>
+        <Button
+          variant="primary"
+          onClick={() => {
+            setInitialLoading(true);
+            setError('');
+            void runBenchmark('batches_30', 50)
+              .then((res) => setResult(res))
+              .catch((err) =>
+                setError(err instanceof Error ? err.message : 'Unable to run the benchmark.')
+              )
+              .finally(() => setInitialLoading(false));
+          }}
+        >
+          {t('actions.retry')}
+        </Button>
+      </Card>
     );
   }
 
@@ -107,6 +146,12 @@ export const BenchmarkPage: React.FC = () => {
           {t('actions.runSimulation')}
         </Button>
       </Card>
+
+      {error && result ? (
+        <div className="text-[13px] font-semibold text-accent" aria-live="polite">
+          {error}
+        </div>
+      ) : null}
 
       {/* Progress bar while running */}
       {running ? (

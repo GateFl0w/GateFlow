@@ -83,3 +83,55 @@
     display: none !important;
   }
 }
+
+/* === OpenStreetMap cold-room markers (Leaflet) === */
+.gf-room-marker {
+  background: transparent;
+  border: none;
+}
+
+.gf-room-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  border: 2px solid var(--paper);
+  box-shadow: 0 3px 10px rgba(34, 51, 59, 0.35);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.gf-room-pin:hover {
+  transform: scale(1.12);
+}
+
+.gf-room-pin-critical {
+  background: var(--accent);
+}
+
+.gf-room-pin-selected {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Leaflet tooltip styled to match the app */
+.leaflet-tooltip {
+  border: 1px solid var(--surface-2);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(34, 51, 59, 0.22);
+  color: var(--ink);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 12.5px;
+  line-height: 18px;
+  padding: 6px 10px;
+  background: var(--surface);
+}
+
+.leaflet-tooltip-top:before {
+  border-top-color: var(--surface-2);
+}

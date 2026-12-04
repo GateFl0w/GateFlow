@@ -13,6 +13,7 @@ import {
   patchProfile,
   patchRoom,
   patchSite,
+  deleteRoom,
   postApplyConsolidation,
   postExtract,
   postForecastAction,
@@ -34,6 +35,7 @@ opsRouter.get('/regions', asyncHandler(getRegions));
 opsRouter.get('/rooms', asyncHandler(getRooms));
 opsRouter.post('/rooms', asyncHandler(postRoom));
 opsRouter.patch('/rooms/:id', asyncHandler(patchRoom));
+opsRouter.delete('/rooms/:id', asyncHandler(deleteRoom));
 opsRouter.get('/loads', asyncHandler(getLoads));
 opsRouter.post('/loads', asyncHandler(postLoad));
 opsRouter.post('/loads/:id/gate', asyncHandler(postGateEvent));

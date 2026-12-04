@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { createSeedState, DEFAULT_SETTINGS, type SeedState } from '../data/seed';
 import type {
   AppSettings,
@@ -64,7 +65,12 @@ function buildInitialBoardDecisions(seed: SeedState): Decision[] {
 
 const initialSeed = createSeedState();
 
-export const useAppStore = create<AppStoreState>((set, get) => ({
+// Data the user enters (rooms, loads, crops, passports, decisions…) is persisted
+// to localStorage so it survives reloads when the app runs without the backend.
+// Derived fields (decisions, toasts, notifications) are never persisted.
+export const useAppStore = create<AppStoreState>()(
+  persist(
+    (set, get) => ({
   ...initialSeed,
   site: 'demo_cannery',
   role: 'receiving_manager',
@@ -132,7 +138,32 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       toasts: [],
     });
   },
-}));
+    }),
+    {
+      name: 'gateflow-app-state-v1',
+      version: 1,
+      storage: createJSONStorage(() => localStorage),
+      partialize: (s) => ({
+        crops: s.crops,
+        rooms: s.rooms,
+        loads: s.loads,
+        regions: s.regions,
+        passports: s.passports,
+        gateLogs: s.gateLogs,
+        radarBookings: s.radarBookings,
+        settings: s.settings,
+        fractionDown: s.fractionDown,
+        lineStoppedHours: s.lineStoppedHours,
+        passportCounter: s.passportCounter,
+        loadCounter: s.loadCounter,
+      }),
+      onRehydrateStorage: () => (state) => {
+        // The receiving board is derived from user data — rebuild it after restore.
+        state?.recomputeBoard();
+      },
+    }
+  )
+);
 
 export type {
   AppSettings,

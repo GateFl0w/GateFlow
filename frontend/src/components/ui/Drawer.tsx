@@ -39,6 +39,8 @@ export const Drawer: React.FC<DrawerProps> = ({
     onClose();
   };
 
+  // Open/close lifecycle: capture focus on open, restore it on close.
+  // Kept separate from the keydown effect so isDirty changes never steal focus.
   useEffect(() => {
     if (!open) {
       setConfirmDiscard(false);
@@ -55,6 +57,14 @@ export const Drawer: React.FC<DrawerProps> = ({
       }
     });
 
+    return () => {
+      cancelAnimationFrame(frame);
+      previousFocusRef.current?.focus();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -80,9 +90,7 @@ export const Drawer: React.FC<DrawerProps> = ({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      cancelAnimationFrame(frame);
       document.removeEventListener('keydown', handleKeyDown);
-      previousFocusRef.current?.focus();
     };
   }, [open, isDirty]);
 

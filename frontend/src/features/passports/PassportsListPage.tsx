@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { getPassports } from '../../api/client';
 import type { Passport } from '../../data/types';
+import { useAppStore } from '../../store/useAppStore';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -14,6 +15,7 @@ import { downloadPassportPdf } from './passportPdf';
 export const PassportsListPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const pushToast = useAppStore((s) => s.pushToast);
 
   const [passports, setPassports] = useState<Passport[]>([]);
   const [loading, setLoading] = useState(true);
@@ -158,7 +160,18 @@ export const PassportsListPage: React.FC = () => {
                       </Button>
                       <Button
                         variant="primary"
-                        onClick={() => downloadPassportPdf(p)}
+                        onClick={() => {
+                          try {
+                            void downloadPassportPdf(p);
+                          } catch (err) {
+                            pushToast({
+                              message:
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Failed to generate the PDF.',
+                            });
+                          }
+                        }}
                       >
                         {t('actions.downloadPdf')}
                       </Button>

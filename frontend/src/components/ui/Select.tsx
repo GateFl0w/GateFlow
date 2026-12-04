@@ -10,6 +10,8 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
   options: SelectOption[];
   error?: string;
   hideLabel?: boolean;
+  /** Label for a disabled placeholder row, rendered when the current value matches no option. */
+  placeholder?: string;
 }
 
 export const Select: React.FC<SelectProps> = ({
@@ -17,6 +19,7 @@ export const Select: React.FC<SelectProps> = ({
   options,
   error,
   hideLabel = false,
+  placeholder = 'Select…',
   className = '',
   id,
   ...props
@@ -24,6 +27,9 @@ export const Select: React.FC<SelectProps> = ({
   const autoId = useId();
   const selectId = id ?? autoId;
   const errId = `${selectId}-err`;
+  const value = props.value;
+  const hasMatchingOption =
+    value === undefined || value === null || options.some((opt) => opt.value === String(value));
 
   return (
     <div className={`flex flex-col gap-1 ${className}`}>
@@ -40,6 +46,11 @@ export const Select: React.FC<SelectProps> = ({
         className="min-h-[44px] px-3 rounded-btn bg-surface border border-surface-2 text-ink text-[15px] focus:border-ink"
         {...props}
       >
+        {!hasMatchingOption ? (
+          <option value="" disabled>
+            {placeholder}
+          </option>
+        ) : null}
         {options.map((opt) => (
           <option key={opt.value} value={opt.value}>
             {opt.label}

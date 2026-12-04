@@ -12,7 +12,6 @@ import {
 
 const crops = cropsData as CropProfile[];
 const seededLoads = loadsData as Load[];
-const tomato = crops.find((c) => c.id === 'tomato')!;
 
 const seedParams = {
   loads: seededLoads,
