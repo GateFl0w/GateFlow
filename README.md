@@ -10,12 +10,30 @@ GateFlow helps a receiving manager at an Algerian produce processor decide what 
 | --- | --- |
 | Technical Document | [PDF](docs/technical-document.pdf) · [Markdown](docs/technical-document.md) |
 | Technical evidence | [Reproduction results and forecast comparison](docs/evidence/technical-results.md) |
-| Live walkthrough and recording instructions | [Demo script](docs/demo.md) |
-| Demo recording | **[NEEDS INPUT]** public Drive link |
-| Figma user flow and clickable prototype | **[NEEDS INPUT]** public Figma link |
-| Pitch deck | **[NEEDS INPUT]** public link |
-| Business Document and Marketing Document | **[NEEDS INPUT]** public links |
-| Product Summary & Evidence Pack | **[NEEDS INPUT]** public link to the combined pack |
+| Live walkthrough | [Demo script](docs/demo.md#gateflow-judge-walkthrough) |
+| Marketing Document | [PDF](docs/GateFlow_Marketing_Document.pdf) |
+| Business Document | **[NEEDS INPUT]** public link |
+
+## Interface screenshots
+
+The Receiving Board shows the queue, estimated costs, and the controls to approve or change each recommendation.
+
+![Receiving Board with a ranked queue, decision controls, and estimated costs](resources/02.jpg)
+
+| Cold rooms | Passports |
+| --- | --- |
+| [![Cold rooms grouped by wilaya on the map with capacity cards below](resources/03.jpg)](resources/03.jpg) | [![Passports list with controls to view and download a traceability record](resources/04.jpg)](resources/04.jpg) |
+
+<details>
+<summary>Benchmark screenshots</summary>
+
+These screens show the synthetic simulator. Its wait, loss, and cost figures use the assumptions described in the technical evidence. [Benchmark methodology and limitations](docs/evidence/technical-results.md#receiving-benchmark-diagnostic)
+
+![Benchmark scenario controls and synthetic results table](resources/05.jpg)
+
+![Benchmark charts and scenarios where the simulator shows limited benefit](resources/01.jpg)
+
+</details>
 
 ## Run locally
 
@@ -60,6 +78,12 @@ For a browser-only rehearsal, launch the frontend with `VITE_API_MODE=mock` and 
 | Support | HiGHS/WASM ranks candidate allocations. Radar computes a synthetic regional forecast in the API. The cold-room map groups rooms at approximate GeoAlgeria wilaya points on OpenStreetMap. |
 
 The **forecast** is a linear regression on generated weekly data. Its comparison with a previous-season baseline is available through `GET /api/forecast`. Radar’s current evaluation display uses preset figures. The **message importer** uses rules to prepare a draft for review. The [technical evidence](docs/evidence/technical-results.md) documents the limits of the receiving simulator’s cost and wait figures.
+
+## Sources and data
+
+- **Tomato Processing Study Algeria (July 2024).** GateFlow’s main sector reference is the study prepared by Francis Hoogerwerf of Green Works Consultancy for the Dutch Ministry of Agriculture, Nature and Food Quality and the Netherlands Enterprise Agency. It covers the processing tomato market in north-east Algeria. Sections 3.4 and 4.4–4.6 describe seasonal factory queues, transport in open trucks, and weight loss while tomatoes wait in the heat. [PDF in this repository](resources/Tomato-Processing-Study-Algeria-2024.pdf) · [Netherlands Enterprise Agency publication](https://www.rvo.nl/sites/default/files/2024-08/Report-Tomato-Processing.pdf)
+- **Additional sector reporting.** TSA Algérie and Algérie360 cover intake queues and growers’ experiences. Tomato News provides additional processing-industry context. The earlier GateFlow project lists these sources and the claims each supports. [TSA Algérie, 2026](https://www.tsa-algerie.com/tomate-industrielle-en-algerie-entre-recoltes-record-et-malaise-des-agriculteurs/) · [Algérie360, 2016](https://www.algerie360.com/livraison-de-la-tomate-industrielle-a-guelma-quand-les-files-dattente-durent-plusieurs-jours/) · [Tomato News, 2020](https://tomatonews.com/algeria-national-processing-close-to-satisfying-domestic-demand/) · [Earlier project’s source register](https://github.com/GateFl0w/server/blob/826c658/work.md#17-sources)
+- **Prototype data.** The crop profiles and seed define the synthetic lots, sites, and rooms used in the demo. DZD rates are assumptions. The map uses approximate wilaya coordinates from GeoAlgeria and tiles from OpenStreetMap. [Crop profiles](backend/data/crops.json) · [Database seed](backend/prisma/seed.ts) · [GeoAlgeria](https://geoalgeria.com) · [OpenStreetMap](https://www.openstreetmap.org/copyright)
 
 ## Verify and navigate
 
