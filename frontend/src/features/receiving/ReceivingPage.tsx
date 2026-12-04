@@ -18,6 +18,7 @@ import { Select } from '../../components/ui/Select';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Stat } from '../../components/ui/Stat';
 import { CapacityGauge } from './CapacityGauge';
+import { DriverMessageWindow, type DriverMessage } from './DriverMessageWindow';
 import { GateLogPanel } from './GateLogPanel';
 import { WhatsAppParserPanel } from './WhatsAppParserPanel';
 
@@ -42,6 +43,8 @@ export const ReceivingPage: React.FC = () => {
   const [board, setBoard] = useState<BoardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [driverMessage, setDriverMessage] = useState<DriverMessage | null>(null);
+  const closeDriverMessage = useCallback(() => setDriverMessage(null), []);
 
   const [selectedLoadId, setSelectedLoadId] = useState<string | null>(null);
   const [yardTempInput, setYardTempInput] = useState(String(yardTempStore));
@@ -141,6 +144,18 @@ export const ReceivingPage: React.FC = () => {
         actionHref: `/passports/${res.passport.id}`,
       });
 
+      const roomName = res.passport.roomId
+        ? (board?.rooms ?? []).find((r) => r.id === res.passport.roomId)?.name ??
+          res.passport.roomId
+        : undefined;
+      setDriverMessage({
+        loadId: res.passport.loadId,
+        crop: res.passport.crop,
+        tons: res.passport.tons,
+        action: decision.action,
+        roomName,
+      });
+
       await fetchBoard(false);
       return true;
     } catch (err) {
@@ -193,6 +208,20 @@ export const ReceivingPage: React.FC = () => {
         actionLabel: t('actions.viewPassport'),
         actionHref: `/passports/${res.passport.id}`,
       });
+
+      const roomName =
+        changeAction === 'COLD_ROOM'
+          ? (board?.rooms ?? []).find((r) => r.id === changeRoomId)?.name ?? changeRoomId
+          : undefined;
+      setDriverMessage({
+        loadId: res.passport.loadId,
+        crop: res.passport.crop,
+        tons: res.passport.tons,
+        action: changeAction,
+        roomName,
+        note: changeNote.trim() || undefined,
+      });
+
       await fetchBoard(false);
     } catch (err) {
       pushToast({
@@ -931,6 +960,17 @@ export const ReceivingPage: React.FC = () => {
           </div>
         </div>
       </Modal>
+
+      {/* Small window previewing the dispatch message sent to the driver */}
+      <AnimatePresence>
+        {driverMessage ? (
+          <DriverMessageWindow
+            key={driverMessage.loadId + driverMessage.action}
+            message={driverMessage}
+            onClose={closeDriverMessage}
+          />
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 };

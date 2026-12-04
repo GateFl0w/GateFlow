@@ -1240,6 +1240,7 @@ export async function saveRoom(roomInput: {
     id,
     name: roomInput.name,
     region: wilaya.name,
+    regionCode: `DZ-${String(wilaya.code).padStart(2, '0')}`,
     rented: roomInput.rented,
     capacityTons: roomInput.capacityTons,
     freeTons: roomInput.capacityTons,
@@ -1335,7 +1336,9 @@ export async function updateRoom(roomId: string, input: RoomEditInput) {
     return {
       ...r,
       ...(input.name !== undefined ? { name: input.name } : {}),
-      ...(wilaya ? { region: wilaya.name } : {}),
+      ...(wilaya
+        ? { region: wilaya.name, regionCode: `DZ-${String(wilaya.code).padStart(2, '0')}` }
+        : {}),
       ...(input.rented !== undefined ? { rented: input.rented } : {}),
       ...(input.capacityTons !== undefined
         ? { capacityTons: newCapacity, freeTons: Math.max(0, newCapacity - usedTons) }
