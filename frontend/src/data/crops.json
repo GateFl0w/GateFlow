@@ -1,0 +1,89 @@
+[
+  {
+    "id": "tomato",
+    "name": "Tomato",
+    "shelfLifeHours": {
+      "green": 48,
+      "turning": 30,
+      "red": 18
+    },
+    "heatSensitivity": 1.0,
+    "heatFactor": [
+      [25, 1.0],
+      [30, 1.3],
+      [36, 1.6],
+      [40, 2.0]
+    ],
+    "lossTable": [
+      [0.0, 0],
+      [0.3, 2],
+      [0.6, 10],
+      [0.8, 30],
+      [1.0, 100]
+    ],
+    "tempMin": 10,
+    "tempMax": 12,
+    "humidityMin": 85,
+    "humidityMax": 90,
+    "ethylene": "emitter",
+    "pricePerTon": 16000
+  },
+  {
+    "id": "potato",
+    "name": "Potato",
+    "shelfLifeHours": {
+      "green": 72,
+      "turning": 72,
+      "red": 72
+    },
+    "heatSensitivity": 0.6,
+    "heatFactor": [
+      [25, 1.0],
+      [30, 1.3],
+      [36, 1.6],
+      [40, 2.0]
+    ],
+    "lossTable": [
+      [0.0, 0],
+      [0.3, 2],
+      [0.6, 10],
+      [0.8, 30],
+      [1.0, 100]
+    ],
+    "tempMin": 4,
+    "tempMax": 8,
+    "humidityMin": 85,
+    "humidityMax": 95,
+    "ethylene": "sensitive",
+    "pricePerTon": 45000
+  },
+  {
+    "id": "apple",
+    "name": "Apple",
+    "shelfLifeHours": {
+      "green": 96,
+      "turning": 96,
+      "red": 96
+    },
+    "heatSensitivity": 0.8,
+    "heatFactor": [
+      [25, 1.0],
+      [30, 1.3],
+      [36, 1.6],
+      [40, 2.0]
+    ],
+    "lossTable": [
+      [0.0, 0],
+      [0.3, 2],
+      [0.6, 10],
+      [0.8, 30],
+      [1.0, 100]
+    ],
+    "tempMin": 0,
+    "tempMax": 4,
+    "humidityMin": 90,
+    "humidityMax": 95,
+    "ethylene": "emitter",
+    "pricePerTon": 120000
+  }
+]

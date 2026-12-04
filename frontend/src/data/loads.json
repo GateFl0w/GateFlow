@@ -1,0 +1,73 @@
+[
+  {
+    "id": "L-100",
+    "crop": "tomato",
+    "tons": 40,
+    "originWilaya": "Ain Defla",
+    "ripeness": "turning",
+    "hoursSinceHarvest": 3,
+    "status": "unloading",
+    "arrivalOrder": 1
+  },
+  {
+    "id": "L-101",
+    "crop": "tomato",
+    "tons": 52,
+    "originWilaya": "Ain Defla",
+    "ripeness": "red",
+    "hoursSinceHarvest": 8,
+    "status": "queued",
+    "arrivalOrder": 2
+  },
+  {
+    "id": "L-102",
+    "crop": "tomato",
+    "tons": 35,
+    "originWilaya": "Oran",
+    "ripeness": "green",
+    "hoursSinceHarvest": 5,
+    "status": "queued",
+    "arrivalOrder": 3
+  },
+  {
+    "id": "L-103",
+    "crop": "tomato",
+    "tons": 68,
+    "originWilaya": "Ain Defla",
+    "ripeness": "turning",
+    "hoursSinceHarvest": 12,
+    "status": "queued",
+    "arrivalOrder": 4
+  },
+  {
+    "id": "L-104",
+    "crop": "tomato",
+    "tons": 56,
+    "originWilaya": "Ain Defla",
+    "ripeness": "red",
+    "hoursSinceHarvest": 8.5,
+    "status": "queued",
+    "arrivalOrder": 5
+  },
+  {
+    "id": "L-105",
+    "crop": "tomato",
+    "tons": 32,
+    "originWilaya": "El Oued",
+    "ripeness": "red",
+    "hoursSinceHarvest": 4.2,
+    "status": "queued",
+    "arrivalOrder": 6
+  },
+  {
+    "id": "L-106",
+    "crop": "tomato",
+    "tons": 20,
+    "originWilaya": "Ain Defla",
+    "ripeness": "turning",
+    "hoursSinceHarvest": 0,
+    "status": "at_farm",
+    "arrivalOrder": 7,
+    "expectedArrivalHours": 3
+  }
+]

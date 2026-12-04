@@ -1,0 +1,99 @@
+{
+  "_comment": "// needs native review",
+  "brand": "GateFlow",
+  "syntheticBadge": "بيانات افتراضية · قيم الدينار تقديرية",
+  "syntheticBadgeShort": "بيانات افتراضية",
+  "nav": {
+    "home": "الرئيسية",
+    "radar": "الرادار",
+    "allocator": "التوزيع",
+    "receiving": "لوحة الاستلام",
+    "rooms": "غرف التبريد",
+    "passports": "الجوازات",
+    "benchmark": "المقارنة",
+    "settings": "الإعدادات",
+    "more": "المزيد"
+  },
+  "roles": {
+    "receiving_manager": "مدير الاستلام",
+    "gate_operator": "مشغل البوابة",
+    "storage_manager": "مدير التخزين"
+  },
+  "sites": {
+    "demo_cannery": "مصنع التعليب التجريبي",
+    "oran_r1": "وهران R1",
+    "batna_r1": "باتنة R1"
+  },
+  "pages": {
+    "home": "الرئيسية",
+    "radar": "الرادار",
+    "allocator": "موزع الغرف",
+    "receiving": "لوحة الاستلام",
+    "rooms": "غرف التبريد",
+    "passports": "جوازات سلسلة التبريد",
+    "passportDetail": "جواز سلسلة التبريد",
+    "benchmark": "المقارنة المعيارية",
+    "notFound": "الصفحة غير موجودة"
+  },
+  "actions": {
+    "approve": "اعتماد",
+    "approved": "تم الاعتماد",
+    "change": "تغيير",
+    "open": "فتح",
+    "newLoad": "+ شحنة جديدة",
+    "addToQueue": "إضافة إلى الطابور",
+    "preBookRooms": "حجز مسبق للغرف",
+    "routeToPlant": "توجيه إلى المصنع",
+    "confirmBooking": "تأكيد الحجز",
+    "confirmRouting": "تأكيد التوجيه",
+    "findBestRooms": "البحث عن أفضل الغرف",
+    "approveThisRoom": "اعتماد هذه الغرفة",
+    "details": "التفاصيل",
+    "apply": "تطبيق",
+    "confirm": "تأكيد",
+    "confirmChange": "تأكيد التغيير",
+    "cancel": "إلغاء",
+    "save": "حفظ",
+    "resetDefaults": "إعادة للافتراضي",
+    "resetDemo": "إعادة ضبط العرض",
+    "reportBreakdown": "الإبلاغ عن عطل الخط",
+    "lineRestored": "تم إصلاح الخط",
+    "readMessage": "قراءة الرسالة",
+    "edit": "تعديل",
+    "addRoom": "إضافة غرفة",
+    "logTemp": "تسجيل الحرارة",
+    "view": "عرض",
+    "downloadPdf": "تحميل PDF",
+    "copyLink": "نسخ الرابط",
+    "runSimulation": "تشغيل المحاكاة",
+    "retry": "إعادة المحاولة",
+    "backHome": "العودة للرئيسية",
+    "viewPassport": "عرض الجواز",
+    "viewDataTable": "عرض جدول البيانات",
+    "hideDataTable": "إخفاء الجدول"
+  },
+  "decisions": {
+    "PROCESS": "معالجة",
+    "COLD_ROOM": "غرفة تبريد",
+    "DELAY": "تأجيل",
+    "DIVERT": "تحويل"
+  },
+  "risk": {
+    "low": "منخفض",
+    "medium": "متوسط",
+    "high": "مرتفع"
+  },
+  "common": {
+    "assumed": "تقديري",
+    "assumedValues": "قيم تقديرية",
+    "allCostsAssumptions": "جميع التكاليف افتراضية",
+    "notifications": "الإشعارات",
+    "noNotifications": "لا توجد إشعارات حديثة",
+    "site": "الموقع",
+    "role": "الدور",
+    "language": "اللغة",
+    "menu": "القائمة",
+    "close": "إغلاق",
+    "search": "بحث"
+  }
+}

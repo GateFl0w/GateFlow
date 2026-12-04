@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Batna",
+    "capacityTons": 900,
+    "predicted": [
+      { "week": "W+1", "tons": 700 },
+      { "week": "W+2", "tons": 950 },
+      { "week": "W+3", "tons": 1100 }
+    ]
+  },
+  {
+    "name": "El Oued",
+    "capacityTons": 600,
+    "predicted": [
+      { "week": "W+1", "tons": 400 },
+      { "week": "W+2", "tons": 520 },
+      { "week": "W+3", "tons": 780 }
+    ]
+  },
+  {
+    "name": "Ain Defla",
+    "capacityTons": 1400,
+    "predicted": [
+      { "week": "W+1", "tons": 1000 },
+      { "week": "W+2", "tons": 1250 },
+      { "week": "W+3", "tons": 1300 }
+    ]
+  },
+  {
+    "name": "Oran",
+    "capacityTons": 1200,
+    "predicted": [
+      { "week": "W+1", "tons": 800 },
+      { "week": "W+2", "tons": 900 },
+      { "week": "W+3", "tons": 1000 }
+    ]
+  }
+]

@@ -1,0 +1,128 @@
+[
+  {
+    "id": "AD-R1",
+    "name": "Cold room AD-R1",
+    "region": "Ain Defla",
+    "rented": true,
+    "capacityTons": 200,
+    "freeTons": 120,
+    "tempC": 11,
+    "humidity": 88,
+    "energyCostPerDay": 9000,
+    "rentPerTonDay": 1200,
+    "transportPerTon": 600,
+    "contents": [
+      {
+        "crop": "tomato",
+        "tons": 80,
+        "entryDate": "2026-12-02",
+        "plannedExit": "2026-12-06"
+      }
+    ]
+  },
+  {
+    "id": "AD-R2",
+    "name": "Cold room AD-R2",
+    "region": "Ain Defla",
+    "rented": true,
+    "capacityTons": 150,
+    "freeTons": 20,
+    "tempC": 2,
+    "humidity": 92,
+    "energyCostPerDay": 8000,
+    "rentPerTonDay": 1100,
+    "transportPerTon": 600,
+    "contents": [
+      {
+        "crop": "apple",
+        "tons": 130,
+        "entryDate": "2026-11-28",
+        "plannedExit": "2026-12-18"
+      }
+    ]
+  },
+  {
+    "id": "OR-R1",
+    "name": "Oran R1",
+    "region": "Oran",
+    "rented": false,
+    "capacityTons": 120,
+    "freeTons": 45,
+    "tempC": 4,
+    "humidity": 90,
+    "energyCostPerDay": 7500,
+    "rentPerTonDay": 0,
+    "transportPerTon": 0,
+    "contents": [
+      {
+        "crop": "apple",
+        "tons": 75,
+        "entryDate": "2026-11-25",
+        "plannedExit": "2026-12-20"
+      }
+    ]
+  },
+  {
+    "id": "OR-R2",
+    "name": "Oran R2",
+    "region": "Oran",
+    "rented": false,
+    "capacityTons": 100,
+    "freeTons": 70,
+    "tempC": 6,
+    "humidity": 88,
+    "energyCostPerDay": 7000,
+    "rentPerTonDay": 0,
+    "transportPerTon": 0,
+    "contents": [
+      {
+        "crop": "potato",
+        "tons": 30,
+        "entryDate": "2026-11-29",
+        "plannedExit": "2026-12-15"
+      }
+    ]
+  },
+  {
+    "id": "BA-R1",
+    "name": "Batna R1",
+    "region": "Batna",
+    "rented": false,
+    "capacityTons": 80,
+    "freeTons": 60,
+    "tempC": 5,
+    "humidity": 90,
+    "energyCostPerDay": 6000,
+    "rentPerTonDay": 0,
+    "transportPerTon": 0,
+    "contents": [
+      {
+        "crop": "potato",
+        "tons": 20,
+        "entryDate": "2026-11-30",
+        "plannedExit": "2026-12-16"
+      }
+    ]
+  },
+  {
+    "id": "EO-R1",
+    "name": "El Oued R1",
+    "region": "El Oued",
+    "rented": false,
+    "capacityTons": 60,
+    "freeTons": 55,
+    "tempC": 11,
+    "humidity": 80,
+    "energyCostPerDay": 5500,
+    "rentPerTonDay": 0,
+    "transportPerTon": 0,
+    "contents": [
+      {
+        "crop": "tomato",
+        "tons": 5,
+        "entryDate": "2026-12-03",
+        "plannedExit": "2026-12-06"
+      }
+    ]
+  }
+]

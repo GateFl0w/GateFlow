@@ -1,0 +1,98 @@
+{
+  "brand": "GateFlow",
+  "syntheticBadge": "Synthetic data · DZD values are assumptions",
+  "syntheticBadgeShort": "Synthetic data",
+  "nav": {
+    "home": "Home",
+    "radar": "Radar",
+    "allocator": "Allocator",
+    "receiving": "Receiving Board",
+    "rooms": "Cold Rooms",
+    "passports": "Passports",
+    "benchmark": "Benchmark",
+    "settings": "Settings",
+    "more": "More"
+  },
+  "roles": {
+    "receiving_manager": "Receiving manager",
+    "gate_operator": "Gate operator",
+    "storage_manager": "Storage manager"
+  },
+  "sites": {
+    "demo_cannery": "Demo Cannery",
+    "oran_r1": "Oran R1",
+    "batna_r1": "Batna R1"
+  },
+  "pages": {
+    "home": "Home",
+    "radar": "Radar",
+    "allocator": "Allocator",
+    "receiving": "Receiving Board",
+    "rooms": "Cold Rooms",
+    "passports": "Passports",
+    "passportDetail": "Cold-chain passport",
+    "benchmark": "Benchmark",
+    "notFound": "Page not found"
+  },
+  "actions": {
+    "approve": "Approve",
+    "approved": "Approved",
+    "change": "Change",
+    "open": "Open",
+    "newLoad": "+ New load",
+    "addToQueue": "Add to queue",
+    "preBookRooms": "Pre-book rooms",
+    "routeToPlant": "Route to plant",
+    "confirmBooking": "Confirm booking",
+    "confirmRouting": "Confirm routing",
+    "findBestRooms": "Find best rooms",
+    "approveThisRoom": "Approve this room",
+    "details": "Details",
+    "apply": "Apply",
+    "confirm": "Confirm",
+    "confirmChange": "Confirm change",
+    "cancel": "Cancel",
+    "save": "Save",
+    "resetDefaults": "Reset to defaults",
+    "resetDemo": "Reset demo",
+    "reportBreakdown": "Report line breakdown",
+    "lineRestored": "Line restored",
+    "readMessage": "Read message",
+    "edit": "Edit",
+    "addRoom": "Add room",
+    "logTemp": "Log temperature",
+    "view": "View",
+    "downloadPdf": "Download PDF",
+    "copyLink": "Copy link",
+    "runSimulation": "Run simulation",
+    "retry": "Retry",
+    "backHome": "Back to Home",
+    "viewPassport": "View passport",
+    "viewDataTable": "View data table",
+    "hideDataTable": "Hide data table"
+  },
+  "decisions": {
+    "PROCESS": "Process",
+    "COLD_ROOM": "Cold room",
+    "DELAY": "Delay",
+    "DIVERT": "Divert"
+  },
+  "risk": {
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High"
+  },
+  "common": {
+    "assumed": "assumed",
+    "assumedValues": "Assumed values",
+    "allCostsAssumptions": "All costs are assumptions",
+    "notifications": "Notifications",
+    "noNotifications": "No recent notifications",
+    "site": "Site",
+    "role": "Role",
+    "language": "Language",
+    "menu": "Menu",
+    "close": "Close",
+    "search": "Search"
+  }
+}

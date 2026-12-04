@@ -1,0 +1,27 @@
+:root {
+  /* Colour tokens (Section 4.1) */
+  --ink: #22333b;
+  --paper: #eae0d5;
+  --surface: #f6f1ea;
+  --surface-2: #d8cdbf;
+  --muted: #4a5a62;
+  --accent: #7a1f2e;
+  --accent-hover: #651825;
+  --accent-press: #521320;
+  --accent-tint: #f1dfe2;
+  --medium: #e0b45c;
+  --ok: #3f6b4f;
+  --focus: #22333b;
+
+  /* Elevation & scrim */
+  --shadow-overlay: 0 12px 32px rgba(34, 51, 59, 0.25);
+  --scrim: rgba(34, 51, 59, 0.45);
+
+  /* Radii */
+  --radius-btn: 8px;
+  --radius-card: 12px;
+  --radius-chip: 999px;
+
+  /* Easing */
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+}

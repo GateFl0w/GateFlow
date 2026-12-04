@@ -1,0 +1,85 @@
+@import './styles/tokens.css';
+@import './styles/motion.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--paper);
+    color: var(--ink);
+    font-size: 15px;
+    line-height: 24px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html[dir='rtl'] {
+    font-family: 'Noto Sans Arabic', 'Inter', system-ui, sans-serif;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--paper);
+    color: var(--ink);
+    overflow-x: hidden;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Type scale roles from Section 4.2 */
+.text-page-title {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 34px;
+}
+
+.text-section-title {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.text-card-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.text-body {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 24px;
+}
+
+.text-secondary {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+.text-big-number {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 32px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  body {
+    background: #ffffff;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

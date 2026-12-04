@@ -1,0 +1,98 @@
+{
+  "brand": "GateFlow",
+  "syntheticBadge": "Données synthétiques · Les valeurs en DZD sont des hypothèses",
+  "syntheticBadgeShort": "Données synthétiques",
+  "nav": {
+    "home": "Accueil",
+    "radar": "Radar",
+    "allocator": "Allocateur",
+    "receiving": "Réception",
+    "rooms": "Chambres froides",
+    "passports": "Passeports",
+    "benchmark": "Benchmark",
+    "settings": "Paramètres",
+    "more": "Plus"
+  },
+  "roles": {
+    "receiving_manager": "Responsable réception",
+    "gate_operator": "Opérateur portail",
+    "storage_manager": "Responsable stockage"
+  },
+  "sites": {
+    "demo_cannery": "Conserverie Démo",
+    "oran_r1": "Oran R1",
+    "batna_r1": "Batna R1"
+  },
+  "pages": {
+    "home": "Accueil",
+    "radar": "Radar",
+    "allocator": "Allocateur",
+    "receiving": "Tableau de réception",
+    "rooms": "Chambres froides",
+    "passports": "Passeports",
+    "passportDetail": "Passeport chaîne du froid",
+    "benchmark": "Benchmark",
+    "notFound": "Page introuvable"
+  },
+  "actions": {
+    "approve": "Approuver",
+    "approved": "Approuvé",
+    "change": "Modifier",
+    "open": "Ouvrir",
+    "newLoad": "+ Nouveau lot",
+    "addToQueue": "Ajouter à la file",
+    "preBookRooms": "Pré-réserver des chambres",
+    "routeToPlant": "Router vers usine",
+    "confirmBooking": "Confirmer la réservation",
+    "confirmRouting": "Confirmer le routage",
+    "findBestRooms": "Trouver les meilleures chambres",
+    "approveThisRoom": "Approuver cette chambre",
+    "details": "Détails",
+    "apply": "Appliquer",
+    "confirm": "Confirmer",
+    "confirmChange": "Confirmer la modification",
+    "cancel": "Annuler",
+    "save": "Enregistrer",
+    "resetDefaults": "Réinitialiser",
+    "resetDemo": "Réinitialiser la démo",
+    "reportBreakdown": "Signaler une panne ligne",
+    "lineRestored": "Ligne rétablie",
+    "readMessage": "Lire le message",
+    "edit": "Éditer",
+    "addRoom": "Ajouter une chambre",
+    "logTemp": "Relever la température",
+    "view": "Voir",
+    "downloadPdf": "Télécharger PDF",
+    "copyLink": "Copier le lien",
+    "runSimulation": "Lancer la simulation",
+    "retry": "Réessayer",
+    "backHome": "Retour à l'accueil",
+    "viewPassport": "Voir le passeport",
+    "viewDataTable": "Voir le tableau de données",
+    "hideDataTable": "Masquer le tableau"
+  },
+  "decisions": {
+    "PROCESS": "Traiter",
+    "COLD_ROOM": "Chambre froide",
+    "DELAY": "Retarder",
+    "DIVERT": "Dérouter"
+  },
+  "risk": {
+    "low": "Faible",
+    "medium": "Moyen",
+    "high": "Élevé"
+  },
+  "common": {
+    "assumed": "estimé",
+    "assumedValues": "Valeurs estimées",
+    "allCostsAssumptions": "Tous les coûts sont des hypothèses",
+    "notifications": "Notifications",
+    "noNotifications": "Aucune notification récente",
+    "site": "Site",
+    "role": "Rôle",
+    "language": "Langue",
+    "menu": "Menu",
+    "close": "Fermer",
+    "search": "Rechercher"
+  }
+}
