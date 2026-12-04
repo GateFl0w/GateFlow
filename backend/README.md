@@ -8,34 +8,16 @@ Decision engine and REST API for produce receiving queues and cold-storage opera
 
 ## Tech Stack
 
-- **Runtime & Language:** Node.js 18+, TypeScript, Express
+- **Runtime & Language:** Node.js, TypeScript, Express
 - **Database & ORM:** PostgreSQL (Supabase-compatible) + Prisma (`prisma/schema.prisma`)
 - **Optimization & Modeling:** `highs` (HiGHS MILP solver in WebAssembly), `simple-statistics` (regression & benchmark stats)
 - **Validation & Docs:** `zod`, `pdfkit`, `vitest`, `cors`, `dotenv`
 
 ---
 
-## Setup & Environment Variables
+## Setup
 
-1. Copy `.env.example` to `.env` and set your PostgreSQL / Supabase connection strings:
-
-```env
-DATABASE_URL="postgresql://USER:PASSWORD@HOST:6543/DATABASE?pgbouncer=true"
-DIRECT_URL="postgresql://USER:PASSWORD@HOST:5432/DATABASE"
-PORT=3001
-NODE_ENV=development
-```
-
-2. Install dependencies and prepare the database:
-
-```powershell
-npm install
-npm run prisma:generate
-npm run prisma:migrate
-npm run db:seed
-```
-
----
+Follow the [root README](../README.md#run-locally) for a dedicated PostgreSQL demo database, explicit schema setup, seeding and startup. The seed clears app records in the selected database.
 
 ## Scripts
 
@@ -47,7 +29,7 @@ npm run db:seed
 | `npm test` | Run Vitest unit & smoke test suite (`vitest run`) |
 | `npm run test:watch` | Run Vitest in watch mode |
 | `npm run prisma:generate` | Generate Prisma Client |
-| `npm run prisma:migrate` | Run Prisma migrations (`prisma migrate dev`) |
+| `npm run prisma:migrate` | Create and apply local development migrations (`prisma migrate dev`) |
 | `npm run prisma:studio` | Open Prisma Studio |
 | `npm run db:seed` | Seed synthetic regions, sites, rooms, crops, loads, and assumptions |
 
@@ -78,7 +60,7 @@ npm run db:seed
 
 ## Reproducing the Benchmark
 
-Start the server (`npm run dev`) after migrating and seeding, then query:
+Start the server after creating and seeding the demo database, then query:
 
 ```powershell
 curl "http://localhost:3001/api/benchmark?seeds=50&seed=20260601"
@@ -86,14 +68,4 @@ curl "http://localhost:3001/api/benchmark?seeds=50&seed=20260601"
 
 Or run the unit test suite (`npm test`), which verifies benchmark seed reproducibility directly.
 
-### Benchmark Results (Fill From a Real Run)
-
-| Module | Metric | Baseline (Nearest / FCFS) | SiloFlow Engine | Non-Win Share |
-| --- | --- | --- | --- | --- |
-| Storage (30 batches) | Spoilage (DZD) | | | |
-| Storage (30 batches) | Energy (DZD) | | | |
-| Storage (30 batches) | Contamination incidents | | | — |
-| Receiving (season) | Avg wait (hours) | | | |
-| Receiving (season) | Max wait (hours) | | | |
-| Receiving (season) | Lost tons | | | |
-| Receiving (season) | Total cost (DZD) | | | |
+See the [technical evidence](../docs/evidence/technical-results.md) for the observed outputs and the limits of the comparison.
