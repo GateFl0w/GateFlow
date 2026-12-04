@@ -7,7 +7,9 @@
     "ripeness": "turning",
     "hoursSinceHarvest": 3,
     "status": "unloading",
-    "arrivalOrder": 1
+    "arrivalOrder": 1,
+    "trucks": 1,
+    "travelHours": 0
   },
   {
     "id": "L-101",
@@ -17,7 +19,9 @@
     "ripeness": "red",
     "hoursSinceHarvest": 8,
     "status": "queued",
-    "arrivalOrder": 2
+    "arrivalOrder": 2,
+    "trucks": 1,
+    "travelHours": 0
   },
   {
     "id": "L-102",
@@ -27,7 +31,9 @@
     "ripeness": "green",
     "hoursSinceHarvest": 5,
     "status": "queued",
-    "arrivalOrder": 3
+    "arrivalOrder": 3,
+    "trucks": 1,
+    "travelHours": 0
   },
   {
     "id": "L-103",
@@ -37,7 +43,9 @@
     "ripeness": "turning",
     "hoursSinceHarvest": 12,
     "status": "queued",
-    "arrivalOrder": 4
+    "arrivalOrder": 4,
+    "trucks": 1,
+    "travelHours": 0
   },
   {
     "id": "L-104",
@@ -47,7 +55,9 @@
     "ripeness": "red",
     "hoursSinceHarvest": 8.5,
     "status": "queued",
-    "arrivalOrder": 5
+    "arrivalOrder": 5,
+    "trucks": 1,
+    "travelHours": 0
   },
   {
     "id": "L-105",
@@ -57,7 +67,9 @@
     "ripeness": "red",
     "hoursSinceHarvest": 4.2,
     "status": "queued",
-    "arrivalOrder": 6
+    "arrivalOrder": 6,
+    "trucks": 1,
+    "travelHours": 0
   },
   {
     "id": "L-106",
@@ -68,6 +80,34 @@
     "hoursSinceHarvest": 0,
     "status": "at_farm",
     "arrivalOrder": 7,
-    "expectedArrivalHours": 3
+    "expectedArrivalHours": 3,
+    "trucks": 1,
+    "travelHours": 3
+  },
+  {
+    "id": "L-110",
+    "crop": "tomato",
+    "tons": 30,
+    "originWilaya": "Ain Defla",
+    "ripeness": "red",
+    "hoursSinceHarvest": 1,
+    "status": "at_farm",
+    "arrivalOrder": 8,
+    "expectedArrivalHours": 2,
+    "trucks": 1,
+    "travelHours": 2
+  },
+  {
+    "id": "L-111",
+    "crop": "tomato",
+    "tons": 45,
+    "originWilaya": "Oran",
+    "ripeness": "green",
+    "hoursSinceHarvest": 2,
+    "status": "at_farm",
+    "arrivalOrder": 9,
+    "expectedArrivalHours": 4,
+    "trucks": 2,
+    "travelHours": 4
   }
 ]

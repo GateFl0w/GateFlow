@@ -48,6 +48,8 @@ export interface Load {
   status: 'unloading' | 'queued' | 'at_farm' | 'approved';
   arrivalOrder: number;
   expectedArrivalHours?: number;
+  trucks?: number;
+  travelHours?: number;
 }
 
 export interface Region {
@@ -106,6 +108,26 @@ export interface AppSettings {
   transportPerTonKm: number;
   divertFactor: number;
   coldRoomHoldDays: number;
+  yardCapacityTrucks: number;
+}
+
+export interface DispatchDecisionRecord {
+  loadId: string;
+  mode: 'approve' | 'change';
+  departAtHour: number;
+  arrivalAtHour: number;
+  riskAtArrival: number;
+  costDzd: number;
+  note?: string;
+  decidedBy?: string;
+  decidedAt?: string;
+}
+
+export interface HoldDecisionRecord {
+  untilHour: number;
+  reason: string;
+  decidedBy?: string;
+  decidedAt?: string;
 }
 
 export interface NotificationItem {

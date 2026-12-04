@@ -4,7 +4,9 @@ import type {
   AppSettings,
   CropProfile,
   Decision,
+  DispatchDecisionRecord,
   GateLogEntry,
+  HoldDecisionRecord,
   Language,
   Load,
   NotificationItem,
@@ -29,6 +31,8 @@ export interface AppStoreState extends SeedState {
   role: UserRole;
   language: Language;
   decisions: Decision[];
+  dispatchDecisions: DispatchDecisionRecord[];
+  holdDecision: HoldDecisionRecord | null;
   toasts: ToastMessage[];
   settingsDrawerOpen: boolean;
   addLoadModalOpen: boolean;
@@ -66,6 +70,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   role: 'receiving_manager',
   language: 'en',
   decisions: buildInitialBoardDecisions(initialSeed),
+  dispatchDecisions: [],
+  holdDecision: null,
   toasts: [],
   settingsDrawerOpen: false,
   addLoadModalOpen: false,
@@ -121,6 +127,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       ...fresh,
       settings: { ...DEFAULT_SETTINGS },
       decisions: buildInitialBoardDecisions(fresh),
+      dispatchDecisions: [],
+      holdDecision: null,
       toasts: [],
     });
   },
@@ -130,7 +138,9 @@ export type {
   AppSettings,
   CropProfile,
   Decision,
+  DispatchDecisionRecord,
   GateLogEntry,
+  HoldDecisionRecord,
   Load,
   Passport,
   RadarBooking,

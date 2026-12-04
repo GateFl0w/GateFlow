@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   transportPerTonKm: 35,
   divertFactor: 0.5,
   coldRoomHoldDays: 0.5,
+  yardCapacityTrucks: 4,
 };
 
 export interface SeedState {
@@ -101,6 +102,6 @@ export function createSeedState(): SeedState {
     fractionDown: 0.4,
     lineStoppedHours: null,
     passportCounter: 0,
-    loadCounter: 106,
+    loadCounter: 111,
   };
 }

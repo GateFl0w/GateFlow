@@ -52,6 +52,26 @@ export function isRoomCompatibleForReceiving(
   return { eligible: true };
 }
 
+/**
+ * Existing DELAY cost for a load that is still at the farm, evaluated at a
+ * candidate arrival hour. Shared by the Receiving Board planner and the
+ * Arrivals dispatch engine so both screens price DELAY identically.
+ */
+export function computeDelayCost(params: {
+  load: Load;
+  crop: CropProfile;
+  arrivalHours: number;
+  queueRemainingHours: number;
+}): number {
+  const { load, crop, arrivalHours, queueRemainingHours } = params;
+  const starvationPenalty = queueRemainingHours - arrivalHours >= 1 ? 0 : 20000;
+  // Holding at shaded farm (25 C) avoids 36 C yard heating
+  const projectedHours = load.hoursSinceHarvest + Math.max(arrivalHours, queueRemainingHours);
+  const projectedRisk = computeRisk(projectedHours, 0, 25, crop, load.ripeness);
+  const projectedLoss = computeLossPct(projectedRisk, crop);
+  return Math.round((load.tons * crop.pricePerTon * projectedLoss) / 100 + starvationPenalty);
+}
+
 export function computeLoadOptions(params: {
   load: Load;
   crop: CropProfile;
@@ -151,13 +171,12 @@ export function computeLoadOptions(params: {
     infeasibleReasons.DELAY = 'Already at factory; cannot delay at farm';
   } else {
     const expectedIn = load.expectedArrivalHours ?? 3;
-    const bufferHours = queueRemainingHours - expectedIn;
-    const starvationPenalty = bufferHours >= 1 ? 0 : 20000;
-    // Holding at shaded farm (25 C) avoids 36 C yard heating
-    const projectedHours = load.hoursSinceHarvest + Math.max(expectedIn, queueRemainingHours);
-    const projectedRisk = computeRisk(projectedHours, 0, 25, crop, load.ripeness);
-    const projectedLoss = computeLossPct(projectedRisk, crop);
-    costDelay = Math.round((load.tons * crop.pricePerTon * projectedLoss) / 100 + starvationPenalty);
+    costDelay = computeDelayCost({
+      load,
+      crop,
+      arrivalHours: expectedIn,
+      queueRemainingHours,
+    });
   }
 
   // 4. DIVERT (only allowed when risk >= 0.90)

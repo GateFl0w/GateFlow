@@ -10,14 +10,17 @@ import type {
   CropProfile,
   Decision,
   DecisionAction,
+  DispatchDecisionRecord,
   GateLogEntry,
   GateStep,
+  HoldDecisionRecord,
   Load,
   Passport,
   Ripeness,
   Room,
 } from '../data/types';
 import { allocateBatch, type AllocationOutput } from '../engine/allocator';
+import { planArrivals } from '../engine/dispatch';
 import {
   buildRadarData,
   FORECAST_EVAL_SERIES,
@@ -532,7 +535,11 @@ export async function getBoard(): Promise<
     const crops = profilesRes.profiles.map(mapBackendCrop);
     const rooms = roomsRes.rooms.map(mapBackendRoom);
     const loads = loadsRes.loads.map(mapBackendLoad);
-    const settings = mapBackendAssumptions(assumptionsRes.values, factory);
+    const settings: AppSettings = {
+      ...mapBackendAssumptions(assumptionsRes.values, factory),
+      // The backend has no yard-size column yet; keep the locally saved value.
+      yardCapacityTrucks: useAppStore.getState().settings.yardCapacityTrucks,
+    };
 
     const pendingDecisions = (planRes.decisionCards ?? []).map(mapBackendReceivingDecision);
     const pastDecisions = (decisionsRes.decisions ?? [])
@@ -652,6 +659,103 @@ export async function getBoard(): Promise<
     gateLogs: s.gateLogs,
     passports: s.passports,
   };
+}
+
+export type ArrivalsData = ReturnType<typeof planArrivals> & {
+  loads: Load[];
+  crops: CropProfile[];
+  settings: AppSettings;
+  fractionDown: number;
+};
+
+function currentArrivalsPlan() {
+  const s = useAppStore.getState();
+  return planArrivals({
+    loads: s.loads,
+    crops: s.crops,
+    settings: s.settings,
+    fractionDown: s.fractionDown,
+  });
+}
+
+export async function getArrivals(): Promise<ArrivalsData> {
+  if (await useBackend()) {
+    // Hydrate the local store from the live API before running the shared engine.
+    await getBoard();
+  }
+  await waitFakeLatency(80, 180);
+  const s = useAppStore.getState();
+  return {
+    ...currentArrivalsPlan(),
+    loads: s.loads,
+    crops: s.crops,
+    settings: s.settings,
+    fractionDown: s.fractionDown,
+  };
+}
+
+export async function decideDispatch(
+  loadId: string,
+  mode: 'approve' | 'change',
+  payload: { departAtHour?: number; note?: string } = {}
+) {
+  await waitFakeLatency(120, 240);
+  const s = useAppStore.getState();
+  const plan = currentArrivalsPlan();
+  const recommendation = plan.arrivals.find((a) => a.load.id === loadId);
+  if (!recommendation) throw new Error(`Load ${loadId} is not waiting at the farm`);
+
+  const hour = payload.departAtHour ?? recommendation.departureHour;
+  if (hour === null) {
+    throw new Error(recommendation.reason || 'No feasible departure within 12 h');
+  }
+
+  const option = recommendation.options.find((o) => o.departureHour === hour);
+  if (!option) throw new Error(`Departure +${hour} h is outside the 12 h window`);
+  if (!option.feasible) throw new Error(option.reason);
+
+  const record: DispatchDecisionRecord = {
+    loadId,
+    mode,
+    departAtHour: option.departureHour,
+    arrivalAtHour: option.arrivalHour,
+    riskAtArrival: option.riskAtArrival,
+    costDzd: option.costDzd,
+    note: payload.note?.trim() || undefined,
+    decidedBy: roleDisplayName(s.role),
+    decidedAt: nowTimeStr(),
+  };
+
+  useAppStore.setState({
+    dispatchDecisions: [record, ...s.dispatchDecisions.filter((r) => r.loadId !== loadId)],
+  });
+  s.addNotification({
+    message: `Departure ${mode === 'approve' ? 'approved' : 'changed'} for ${loadId} at +${hour} h (recorded only)`,
+    kind: 'decision',
+  });
+
+  return { record, plan };
+}
+
+export async function approveHold(untilHour: number) {
+  await waitFakeLatency(120, 220);
+  const s = useAppStore.getState();
+  const plan = currentArrivalsPlan();
+  const hour = Math.max(0, Math.min(12, Math.floor(untilHour)));
+  const record: HoldDecisionRecord = {
+    untilHour: hour,
+    reason: plan.hold?.reason ?? `Hold recorded until +${hour} h`,
+    decidedBy: roleDisplayName(s.role),
+    decidedAt: nowTimeStr(),
+  };
+
+  useAppStore.setState({ holdDecision: record });
+  s.addNotification({
+    message: `Hold approved until +${hour} h (recorded only)`,
+    kind: 'decision',
+  });
+
+  return { record, plan };
 }
 
 export async function setCapacity(fractionDown: number, lineStoppedHours: number | null = null) {

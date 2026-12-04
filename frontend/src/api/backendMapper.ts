@@ -118,6 +118,11 @@ export function mapBackendLoad(b: any, idx: number): Load {
     status,
     arrivalOrder: Number(b.queuePosition ?? idx + 1),
     expectedArrivalHours: b.status === 'EN_ROUTE_FARM' ? 3 : undefined,
+    trucks: Math.max(1, Math.floor(Number(b.trucks ?? 1))),
+    travelHours: Math.max(
+      0,
+      Number(b.travelHours ?? (b.status === 'EN_ROUTE_FARM' ? 3 : 0))
+    ),
   };
 }
 
@@ -404,5 +409,9 @@ export function mapBackendAssumptions(values: Record<string, number>, factorySit
     transportPerTonKm: 35,
     divertFactor: Number(values?.divertLossFraction ?? 0.5),
     coldRoomHoldDays: 0.5,
+    yardCapacityTrucks: Math.max(
+      1,
+      Math.min(50, Math.floor(Number(values?.yard_capacity_trucks ?? 4)))
+    ),
   };
 }
