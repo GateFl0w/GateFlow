@@ -8,7 +8,9 @@ import type {
   BenchmarkScenario,
   ConsolidationMove,
   CropProfile,
+  Decision,
   DecisionAction,
+  GateLogEntry,
   GateStep,
   Load,
   Passport,
@@ -26,11 +28,69 @@ import {
 import { planReceivingBoard, type PlannedBoard } from '../engine/planner';
 import { simulate } from '../engine/simulate';
 import { useAppStore } from '../store/useAppStore';
+import {
+  mapBackendAllocateResult,
+  mapBackendAssumptions,
+  mapBackendBenchmark,
+  mapBackendCrop,
+  mapBackendForecastToRadar,
+  mapBackendLoad,
+  mapBackendPassport,
+  mapBackendReceivingDecision,
+  mapBackendRoom,
+} from './backendMapper';
 
 // Toggleable simulated failure rate (disabled by default per Section 5.5)
 export const API_CONFIG = {
   randomFailureRate: 0,
 };
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL as string | undefined) || '';
+const API_MODE = (import.meta.env.VITE_API_MODE as string | undefined) || 'auto';
+
+let resolvedBackendStatus: 'unknown' | 'backend' | 'mock' =
+  API_MODE === 'mock' ? 'mock' : API_MODE === 'backend' ? 'backend' : 'unknown';
+
+export function getApiConnectionStatus(): 'backend' | 'mock' {
+  return resolvedBackendStatus === 'backend' ? 'backend' : 'mock';
+}
+
+async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE_URL}/api${path}`, {
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    ...init,
+  });
+  if (!res.ok) {
+    const errBody = (await res.json().catch(() => null)) as {
+      error?: { message?: string };
+    } | null;
+    throw new Error(errBody?.error?.message || `API request failed (${res.status})`);
+  }
+  return (await res.json()) as T;
+}
+
+async function useBackend(): Promise<boolean> {
+  if (resolvedBackendStatus === 'backend') return true;
+  if (resolvedBackendStatus === 'mock') return false;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 900);
+    // Probe both /api/health and /api/profiles so we confirm Express AND PostgreSQL DB readiness
+    const health = await fetch(`${API_BASE_URL}/api/health`, { signal: controller.signal });
+    if (!health.ok) {
+      clearTimeout(timer);
+      resolvedBackendStatus = 'mock';
+      return false;
+    }
+    const profiles = await fetch(`${API_BASE_URL}/api/profiles`, { signal: controller.signal });
+    clearTimeout(timer);
+    resolvedBackendStatus = profiles.ok ? 'backend' : 'mock';
+  } catch {
+    resolvedBackendStatus = 'mock';
+  }
+  return resolvedBackendStatus === 'backend';
+}
 
 function waitFakeLatency(minMs = 150, maxMs = 400): Promise<void> {
   const delay = Math.floor(minMs + Math.random() * (maxMs - minMs));
@@ -71,7 +131,66 @@ function roleDisplayName(role: string): string {
   return 'Receiving manager';
 }
 
+function roleBackendEnum(role: string): string {
+  if (role === 'gate_operator') return 'GATE_OPERATOR';
+  if (role === 'storage_manager') return 'STORAGE_MANAGER';
+  return 'RECEIVING_MANAGER';
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+async function fetchBackendFactorySite() {
+  const res = await apiFetch<{ sites: any[] }>('/sites');
+  return res.sites.find((s) => s.type === 'FACTORY') ?? res.sites[0];
+}
+
 export async function getHome() {
+  if (await useBackend()) {
+    const [sitesRes, planRes, roomsRes, forecastRes, loadsRes] = await Promise.all([
+      apiFetch<{ sites: any[] }>('/sites'),
+      apiFetch<any>('/receiving/plan', { method: 'POST', body: '{}' }),
+      apiFetch<{ rooms: any[] }>('/rooms'),
+      apiFetch<any>('/forecast'),
+      apiFetch<{ loads: any[] }>('/loads'),
+    ]);
+
+    const factory = sitesRes.sites.find((s) => s.type === 'FACTORY') ?? sitesRes.sites[0];
+    const rooms = roomsRes.rooms.map(mapBackendRoom);
+    const loads = loadsRes.loads.map(mapBackendLoad);
+    const loadsById = Object.fromEntries(loads.map((l) => [l.id, l]));
+
+    const decisions: Decision[] = (planRes.decisionCards ?? []).map(mapBackendReceivingDecision);
+    const loadRisks: Record<string, number> = {};
+    for (const c of planRes.decisionCards ?? []) {
+      loadRisks[String(c.loadId)] = Number(c.risk ?? 0);
+    }
+
+    const totalCap = rooms.reduce((a, r) => a + r.capacityTons, 0);
+    const totalFree = rooms.reduce((a, r) => a + r.freeTons, 0);
+    const s = useAppStore.getState();
+    const radar = mapBackendForecastToRadar(forecastRes, rooms, 'all', 'all', 21, s.radarBookings);
+
+    const estimatedSavingDzd = (planRes.decisionCards ?? []).reduce((sum: number, c: any) => {
+      const proc = c.options?.find((o: any) => o.action === 'PROCESS')?.totalCostDzd ?? 0;
+      const chosen = Number(c.estimatedCostDzd ?? proc);
+      return sum + Math.max(0, proc - chosen);
+    }, 0);
+
+    return {
+      effectiveCapacity: Number(planRes.factory?.effectiveCapacityTph ?? 60),
+      nominalTph: Number(planRes.factory?.nominalTonsPerHour ?? factory?.nominalTonsPerHour ?? 100),
+      fractionDown: Number(factory?.fractionOfHourDown ?? 0),
+      atRiskCount: Object.values(loadRisks).filter((r) => r >= 0.6).length,
+      freeSpacePct: totalCap > 0 ? Math.round((totalFree / totalCap) * 100) : 0,
+      estimatedSavingDzd: Math.round(estimatedSavingDzd),
+      pendingDecisions: decisions.slice(0, 3),
+      loadsById,
+      loadRisks,
+      deficits: radar.deficits.filter((d) => d.status === 'open').slice(0, 3),
+      rooms,
+    };
+  }
+
   await waitFakeLatency();
   const s = useAppStore.getState();
   const board = planReceivingBoard({
@@ -119,6 +238,16 @@ export async function getHome() {
 }
 
 export async function getRadar(crop: string, horizon: 7 | 14 | 21, regionFilter = 'all') {
+  if (await useBackend()) {
+    const [forecastRes, roomsRes] = await Promise.all([
+      apiFetch<any>('/forecast'),
+      apiFetch<{ rooms: any[] }>('/rooms'),
+    ]);
+    const rooms = roomsRes.rooms.map(mapBackendRoom);
+    const s = useAppStore.getState();
+    return mapBackendForecastToRadar(forecastRes, rooms, crop, regionFilter, horizon, s.radarBookings);
+  }
+
   await waitFakeLatency();
   const s = useAppStore.getState();
   const data = buildRadarData({
@@ -140,7 +269,21 @@ export async function getRadar(crop: string, horizon: 7 | 14 | 21, regionFilter 
 }
 
 export async function bookRooms(regionId: string, week: string, tons: number, roomName: string) {
-  await waitFakeLatency();
+  if (await useBackend()) {
+    await apiFetch('/forecast/action', {
+      method: 'POST',
+      body: JSON.stringify({
+        regionId,
+        action: 'PRE_BOOK_ROOM',
+        tons,
+        targetName: roomName,
+        week,
+      }),
+    });
+  } else {
+    await waitFakeLatency();
+  }
+
   const s = useAppStore.getState();
   const booking = {
     id: `book-${Date.now()}`,
@@ -161,7 +304,21 @@ export async function bookRooms(regionId: string, week: string, tons: number, ro
 }
 
 export async function routeToPlant(regionId: string, week: string, tons: number, plantName: string) {
-  await waitFakeLatency();
+  if (await useBackend()) {
+    await apiFetch('/forecast/action', {
+      method: 'POST',
+      body: JSON.stringify({
+        regionId,
+        action: 'ROUTE_PROCESSING',
+        tons,
+        targetName: plantName,
+        week,
+      }),
+    });
+  } else {
+    await waitFakeLatency();
+  }
+
   const s = useAppStore.getState();
   const booking = {
     id: `route-${Date.now()}`,
@@ -182,12 +339,68 @@ export async function routeToPlant(regionId: string, week: string, tons: number,
 }
 
 export async function allocate(batch: AllocatorBatch): Promise<AllocationOutput> {
+  if (await useBackend()) {
+    const [allocRes, roomsRes] = await Promise.all([
+      apiFetch<any>('/allocate', {
+        method: 'POST',
+        body: JSON.stringify({
+          crop: batch.crop,
+          tons: batch.tons,
+          originWilaya: batch.originWilaya,
+          plannedDays: batch.durationDays,
+          ripeness: batch.ripeness.toUpperCase(),
+        }),
+      }),
+      apiFetch<{ rooms: any[] }>('/rooms'),
+    ]);
+    const rooms = roomsRes.rooms.map(mapBackendRoom);
+    const roomsById = Object.fromEntries(rooms.map((r) => [r.id, r]));
+    return mapBackendAllocateResult(allocRes, roomsById);
+  }
+
   await waitFakeLatency(250, 400);
   const s = useAppStore.getState();
   return allocateBatch(batch, s.rooms, s.crops, s.settings);
 }
 
 export async function approveAllocation(batch: AllocatorBatch, result: AllocatorRoomResult) {
+  if (await useBackend()) {
+    const s = useAppStore.getState();
+    const createdLoad = await apiFetch<{ load: any }>('/loads', {
+      method: 'POST',
+      body: JSON.stringify({
+        originLabel: `${batch.originWilaya} Allocator`,
+        originWilaya: batch.originWilaya,
+        crop: batch.crop,
+        tonnage: batch.tons,
+        ripeness: batch.ripeness.toUpperCase(),
+        targetStorageDays: batch.durationDays,
+        isDispatched: true,
+      }),
+    });
+
+    const approved = await apiFetch<{ passport: any; decision: any }>('/decisions/approve', {
+      method: 'POST',
+      body: JSON.stringify({
+        loadId: createdLoad.load.id,
+        option: 'COLD_ROOM',
+        roomId: result.room.id,
+        approvedBy: roleDisplayName(s.role),
+        role: roleBackendEnum(s.role),
+      }),
+    });
+
+    const mappedPassport = mapBackendPassport(approved.passport);
+    useAppStore.setState({
+      passports: [mappedPassport, ...s.passports],
+    });
+    s.addNotification({
+      message: `Passport ${mappedPassport.id} created for ${batch.tons} t in ${result.room.name}`,
+      kind: 'passport',
+    });
+    return mappedPassport;
+  }
+
   await waitFakeLatency();
   const s = useAppStore.getState();
   const crop = s.crops.find((c) => c.id === batch.crop) ?? s.crops[0];
@@ -246,6 +459,21 @@ export async function approveAllocation(batch: AllocatorBatch, result: Allocator
 }
 
 export async function applyConsolidation(move: ConsolidationMove) {
+  if (await useBackend()) {
+    if (move.batchId) {
+      await apiFetch('/consolidations/apply', {
+        method: 'POST',
+        body: JSON.stringify({
+          fromRoomId: move.fromRoomId,
+          toRoomId: move.toRoomId,
+          batchId: move.batchId,
+        }),
+      });
+    }
+    const roomsRes = await apiFetch<{ rooms: any[] }>('/rooms');
+    return roomsRes.rooms.map(mapBackendRoom);
+  }
+
   await waitFakeLatency();
   const s = useAppStore.getState();
   const updatedRooms = s.rooms.map((r) => {
@@ -284,10 +512,123 @@ export async function getBoard(): Promise<
     settings: AppSettings;
     fractionDown: number;
     lineStoppedHours: number | null;
-    gateLogs: ReturnType<typeof useAppStore.getState>['gateLogs'];
+    gateLogs: GateLogEntry[];
     passports: Passport[];
   }
 > {
+  if (await useBackend()) {
+    const [sitesRes, loadsRes, planRes, roomsRes, profilesRes, decisionsRes, assumptionsRes] =
+      await Promise.all([
+        apiFetch<{ sites: any[] }>('/sites'),
+        apiFetch<{ loads: any[] }>('/loads'),
+        apiFetch<any>('/receiving/plan', { method: 'POST', body: '{}' }),
+        apiFetch<{ rooms: any[] }>('/rooms'),
+        apiFetch<{ profiles: any[] }>('/profiles'),
+        apiFetch<{ decisions: any[] }>('/decisions'),
+        apiFetch<{ values: Record<string, number> }>('/assumptions'),
+      ]);
+
+    const factory = sitesRes.sites.find((s) => s.type === 'FACTORY') ?? sitesRes.sites[0];
+    const crops = profilesRes.profiles.map(mapBackendCrop);
+    const rooms = roomsRes.rooms.map(mapBackendRoom);
+    const loads = loadsRes.loads.map(mapBackendLoad);
+    const settings = mapBackendAssumptions(assumptionsRes.values, factory);
+
+    const pendingDecisions = (planRes.decisionCards ?? []).map(mapBackendReceivingDecision);
+    const pastDecisions = (decisionsRes.decisions ?? [])
+      .filter((d: any) => d.status !== 'PENDING' && d.batchId)
+      .map((d: any) => ({
+        id: String(d.id),
+        loadId: String(d.batchId),
+        action: (d.chosenAction ?? d.recommendedAction) as DecisionAction,
+        roomId: d.chosenRoomId ?? undefined,
+        costs: { PROCESS: 0, COLD_ROOM: null, DELAY: null, DIVERT: null },
+        reason: d.overrideReason ?? 'Approved',
+        status: d.status === 'CHANGED' ? ('changed' as const) : ('approved' as const),
+        decidedBy: d.decidedByName ?? 'Manager',
+        decidedAt: String(d.decidedAt ?? '').slice(11, 16) || nowTimeStr(),
+        note: d.overrideReason ?? undefined,
+      }));
+
+    const loadRisks: Record<string, number> = {};
+    const loadWaitHours: Record<string, number> = {};
+    const loadLineStopped: Record<string, boolean> = {};
+    const queueTonsAhead: Record<string, number> = {};
+
+    const effCap = Number(planRes.factory?.effectiveCapacityTph ?? 60);
+    let cumTons = 0;
+    for (const l of loads.filter((x) => x.status === 'queued' || x.status === 'unloading')) {
+      queueTonsAhead[l.id] = cumTons;
+      cumTons += l.tons;
+    }
+
+    for (const c of planRes.decisionCards ?? []) {
+      loadRisks[String(c.loadId)] = Number(c.risk ?? 0);
+      loadWaitHours[String(c.loadId)] = Math.min(12, Number(c.waitHours ?? 0));
+      loadLineStopped[String(c.loadId)] = effCap <= 0;
+    }
+
+    const passports = (decisionsRes.decisions ?? [])
+      .filter((d: any) => d.passport)
+      .map((d: any) => mapBackendPassport({ ...d.passport, decision: d, room: d.chosenRoom }));
+
+    const gateLogs: GateLogEntry[] = loads
+      .filter((l) => l.status !== 'at_farm')
+      .map((l) => ({
+        loadId: l.id,
+        step:
+          l.status === 'approved'
+            ? ('finished' as const)
+            : l.status === 'unloading'
+              ? ('unloading' as const)
+              : ('arrived' as const),
+        history: [{ step: 'arrived' as const, timestamp: nowTimeStr() }],
+      }));
+
+    const estimatedSavingDzd = (planRes.decisionCards ?? []).reduce((sum: number, c: any) => {
+      const proc = c.options?.find((o: any) => o.action === 'PROCESS')?.totalCostDzd ?? 0;
+      const chosen = Number(c.estimatedCostDzd ?? proc);
+      return sum + Math.max(0, proc - chosen);
+    }, 0);
+
+    const activeBreakdown = factory?.lineEvents?.find((e: any) => !e.endedAt);
+    const fractionDown = activeBreakdown
+      ? Number(activeBreakdown.fractionDown)
+      : Number(factory?.fractionOfHourDown ?? 0);
+
+    const allDecisions = [...pendingDecisions, ...pastDecisions];
+    useAppStore.setState({
+      loads,
+      rooms,
+      crops,
+      settings,
+      decisions: allDecisions,
+      passports,
+      fractionDown,
+    });
+
+    return {
+      effectiveCapacity: effCap,
+      lineStopped: effCap <= 0,
+      decisions: allDecisions,
+      loadRisks,
+      loadWaitHours,
+      loadLineStopped,
+      queueTonsAhead,
+      estimatedSavingDzd: Math.round(estimatedSavingDzd),
+      baselineTotalCostDzd: 0,
+      recommendedTotalCostDzd: 0,
+      loads,
+      rooms,
+      crops,
+      settings,
+      fractionDown,
+      lineStoppedHours: null,
+      gateLogs,
+      passports,
+    };
+  }
+
   await waitFakeLatency();
   const s = useAppStore.getState();
   const planned = planReceivingBoard({
@@ -314,6 +655,18 @@ export async function getBoard(): Promise<
 }
 
 export async function setCapacity(fractionDown: number, lineStoppedHours: number | null = null) {
+  if (await useBackend()) {
+    const factory = await fetchBackendFactorySite();
+    await apiFetch(`/sites/${factory.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        fractionOfHourDown: fractionDown,
+        note: lineStoppedHours ? `Line stopped for ${lineStoppedHours} h` : undefined,
+      }),
+    });
+    return getBoard();
+  }
+
   await waitFakeLatency(150, 250);
   const s = useAppStore.getState();
   const planned = planReceivingBoard({
@@ -333,6 +686,15 @@ export async function setCapacity(fractionDown: number, lineStoppedHours: number
 }
 
 export async function setYardTemp(tempC: number) {
+  if (await useBackend()) {
+    const factory = await fetchBackendFactorySite();
+    await apiFetch(`/sites/${factory.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ ambientTempC: tempC }),
+    });
+    return getBoard();
+  }
+
   await waitFakeLatency(150, 250);
   const s = useAppStore.getState();
   const nextSettings = { ...s.settings, yardTempC: tempC };
@@ -356,6 +718,31 @@ export async function decide(
   mode: 'approve' | 'change',
   payload?: { action?: DecisionAction; roomId?: string; note?: string }
 ) {
+  if (await useBackend()) {
+    const s = useAppStore.getState();
+    const target = s.decisions.find((d) => d.id === decisionId);
+    const loadId = target?.loadId ?? decisionId.replace(/^dec-/, '');
+    const option = mode === 'change' && payload?.action ? payload.action : target?.action ?? 'PROCESS';
+    const roomId =
+      option === 'COLD_ROOM' ? payload?.roomId ?? target?.roomId : undefined;
+
+    const res = await apiFetch<{ passport: any }>('/decisions/approve', {
+      method: 'POST',
+      body: JSON.stringify({
+        loadId,
+        option,
+        roomId,
+        approvedBy: roleDisplayName(s.role),
+        role: roleBackendEnum(s.role),
+        overrideReason: payload?.note,
+      }),
+    });
+
+    const passport = mapBackendPassport(res.passport);
+    const board = await getBoard();
+    return { passport, board };
+  }
+
   await waitFakeLatency(180, 320);
   const s = useAppStore.getState();
   const target = s.decisions.find((d) => d.id === decisionId);
@@ -471,6 +858,25 @@ export async function addLoad(draft: {
   hoursSinceHarvest: number;
   expectedArrivalHours?: number;
 }) {
+  if (await useBackend()) {
+    const isAtFarm = (draft.expectedArrivalHours ?? 0) > 0;
+    const res = await apiFetch<{ load: any }>('/loads', {
+      method: 'POST',
+      body: JSON.stringify({
+        batchCode: draft.id?.trim() || undefined,
+        originLabel: `${draft.originWilaya} intake`,
+        originWilaya: draft.originWilaya,
+        crop: draft.crop,
+        tonnage: draft.tons,
+        ripeness: draft.ripeness.toUpperCase(),
+        isDispatched: !isAtFarm,
+      }),
+    });
+    const mappedLoad = mapBackendLoad(res.load, 99);
+    const board = await getBoard();
+    return { load: mappedLoad, board };
+  }
+
   await waitFakeLatency();
   const s = useAppStore.getState();
 
@@ -538,10 +944,36 @@ export async function parseWhatsApp(text: string): Promise<{
   originWilaya: string;
   readyPhrase: string;
 }> {
+  if (await useBackend()) {
+    const res = await apiFetch<{ structured: any }>('/extract', {
+      method: 'POST',
+      body: JSON.stringify({ text: normalizeArabicDigits(text) }),
+    });
+    const st = res.structured;
+    const normalized = normalizeArabicDigits(text).toLowerCase();
+    const ripeness: Ripeness = /(red|ripe|rouge|m[uû]r|أحمر)/i.test(normalized)
+      ? 'red'
+      : /(green|vert|أخضر)/i.test(normalized)
+        ? 'green'
+        : 'turning';
+    let originWilaya = 'Ain Defla';
+    if (/batna|باتنة/i.test(normalized)) originWilaya = 'Batna';
+    else if (/oran|وهران/i.test(normalized)) originWilaya = 'Oran';
+    else if (/el\s*oued|الوادي/i.test(normalized)) originWilaya = 'El Oued';
+
+    return {
+      crop: st.crop ?? 'tomato',
+      tons: Math.max(1, Math.round(st.tons ?? 22)),
+      ripeness,
+      expectedArrivalHours: st.timeText ? 2 : 0,
+      originWilaya,
+      readyPhrase: st.timeText ? `Scheduled ${st.timeText}` : 'Ready now / at gate',
+    };
+  }
+
   await waitFakeLatency(150, 280);
   const normalized = normalizeArabicDigits(text).toLowerCase();
 
-  // Tons regex
   const tonsMatch = normalized.match(/(\d+(?:\.\d+)?)\s*(?:t\b|tons?|tonnes?|طن)/i);
   const numberFallback = normalized.match(/\b(\d+(?:\.\d+)?)\b/);
   const tons = tonsMatch
@@ -550,7 +982,6 @@ export async function parseWhatsApp(text: string): Promise<{
       ? Math.max(1, Math.round(Number(numberFallback[1])))
       : 22;
 
-  // Crop detection (EN / FR / AR)
   let crop = 'tomato';
   if (/(potato|pomme\s*de\s*terre|بطاطا)/i.test(normalized)) {
     crop = 'potato';
@@ -558,7 +989,6 @@ export async function parseWhatsApp(text: string): Promise<{
     crop = 'apple';
   }
 
-  // Ripeness detection
   let ripeness: Ripeness = 'turning';
   if (/(red|ripe|rouge|m[uû]r|أحمر|ناضج)/i.test(normalized)) {
     ripeness = 'red';
@@ -566,13 +996,13 @@ export async function parseWhatsApp(text: string): Promise<{
     ripeness = 'green';
   }
 
-  // Time phrase detection
-  const hourMatch = normalized.match(/(?:in|dans|بعد)?\s*(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hours?|heures?|ساع[ةت])/i);
+  const hourMatch = normalized.match(
+    /(?:in|dans|بعد)?\s*(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hours?|heures?|ساع[ةت])/i
+  );
   const expectedArrivalHours = hourMatch ? Math.max(0, Number(hourMatch[1])) : 0;
   const readyPhrase =
     expectedArrivalHours > 0 ? `Expected in ${expectedArrivalHours} h` : 'Ready now / at gate';
 
-  // Origin detection
   let originWilaya = 'Ain Defla';
   if (/batna|باتنة/i.test(normalized)) originWilaya = 'Batna';
   else if (/oran|وهران/i.test(normalized)) originWilaya = 'Oran';
@@ -593,6 +1023,19 @@ export async function markGateEvent(
   event: GateStep,
   data?: { actualTons?: number; rejectedTons?: number }
 ) {
+  if (await useBackend()) {
+    await apiFetch(`/loads/${loadId}/gate`, {
+      method: 'POST',
+      body: JSON.stringify({
+        step: event,
+        actualTons: data?.actualTons,
+        rejectedTons: data?.rejectedTons,
+      }),
+    });
+    const board = await getBoard();
+    return board.gateLogs;
+  }
+
   await waitFakeLatency(150, 260);
   const s = useAppStore.getState();
   const time = nowTimeStr();
@@ -612,7 +1055,6 @@ export async function markGateEvent(
     };
   });
 
-  // Update load tons if weighed
   let updatedLoads = s.loads;
   if (event === 'weighed' && data?.actualTons && data.actualTons > 0) {
     updatedLoads = s.loads.map((l) =>
@@ -633,6 +1075,17 @@ export async function markGateEvent(
 }
 
 export async function getRooms() {
+  if (await useBackend()) {
+    const [roomsRes, profilesRes] = await Promise.all([
+      apiFetch<{ rooms: any[] }>('/rooms'),
+      apiFetch<{ profiles: any[] }>('/profiles'),
+    ]);
+    return {
+      rooms: roomsRes.rooms.map(mapBackendRoom),
+      crops: profilesRes.profiles.map(mapBackendCrop),
+    };
+  }
+
   await waitFakeLatency();
   const s = useAppStore.getState();
   return { rooms: s.rooms, crops: s.crops };
@@ -649,6 +1102,30 @@ export async function saveRoom(roomInput: {
   rentPerTonDay: number;
   transportPerTon: number;
 }) {
+  if (await useBackend()) {
+    const sitesRes = await apiFetch<{ sites: any[] }>('/sites');
+    const matchingSite =
+      sitesRes.sites.find((s) => s.region?.name === roomInput.region) ?? sitesRes.sites[0];
+    const code = `CR-${roomInput.region.slice(0, 3).toUpperCase()}-${Date.now().toString().slice(-3)}`;
+    const res = await apiFetch<{ room: any }>('/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        code,
+        name: roomInput.name,
+        siteId: matchingSite.id,
+        isRented: roomInput.rented,
+        capacityTons: roomInput.capacityTons,
+        targetTempC: roomInput.tempC,
+        targetHumidityPct: roomInput.humidity,
+        rentPerTonDayDzd: roomInput.rented ? roomInput.rentPerTonDay : 0,
+        energyCostPerTonDayDzd: Math.round(
+          roomInput.energyCostPerDay / Math.max(1, roomInput.capacityTons)
+        ),
+      }),
+    });
+    return mapBackendRoom(res.room);
+  }
+
   await waitFakeLatency();
   const s = useAppStore.getState();
   const prefix = roomInput.region.slice(0, 2).toUpperCase();
@@ -673,6 +1150,21 @@ export async function saveRoom(roomInput: {
 }
 
 export async function logRoomTemp(roomId: string, tempC: number, humidity: number) {
+  if (await useBackend()) {
+    const role = roleBackendEnum(useAppStore.getState().role);
+    const res = await apiFetch<{ room: any }>(`/rooms/${roomId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        logReading: {
+          tempC,
+          humidityPct: humidity,
+          recordedByRole: role,
+        },
+      }),
+    });
+    return mapBackendRoom(res.room);
+  }
+
   await waitFakeLatency(150, 260);
   const s = useAppStore.getState();
   const updatedRooms = s.rooms.map((r) =>
@@ -684,6 +1176,11 @@ export async function logRoomTemp(roomId: string, tempC: number, humidity: numbe
 }
 
 export async function getPassports() {
+  if (await useBackend()) {
+    const res = await apiFetch<{ passports: any[] }>('/passports');
+    return res.passports.map(mapBackendPassport);
+  }
+
   await waitFakeLatency();
   return useAppStore.getState().passports;
 }
@@ -692,18 +1189,74 @@ export async function runBenchmark(
   scenario: BenchmarkScenario,
   seeds: number
 ): Promise<BenchmarkResult> {
+  if (await useBackend()) {
+    const raw = await apiFetch<any>(`/benchmark?seeds=${seeds}&seed=20260601`);
+    return mapBackendBenchmark(raw, scenario);
+  }
+
   await waitFakeLatency(150, 250);
   const s = useAppStore.getState();
   return simulate(scenario, seeds, s.crops, s.rooms, s.settings);
 }
 
 export async function getSettings() {
+  if (await useBackend()) {
+    const [profilesRes, assumptionsRes, factory] = await Promise.all([
+      apiFetch<{ profiles: any[] }>('/profiles'),
+      apiFetch<{ values: Record<string, number> }>('/assumptions'),
+      fetchBackendFactorySite(),
+    ]);
+    return {
+      crops: profilesRes.profiles.map(mapBackendCrop),
+      settings: mapBackendAssumptions(assumptionsRes.values, factory),
+    };
+  }
+
   await waitFakeLatency(150, 220);
   const s = useAppStore.getState();
   return { crops: s.crops, settings: s.settings };
 }
 
 export async function saveSettings(crops: CropProfile[], settings: AppSettings) {
+  if (await useBackend()) {
+    const factory = await fetchBackendFactorySite();
+    await Promise.all([
+      ...crops.map((c) =>
+        apiFetch(`/profiles/${c.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            shelfLifeByRipeness: c.shelfLifeHours,
+            heatSensitivity: c.heatSensitivity,
+            lossTable: c.lossTable.map(([r, pct]) => [r, Math.min(1, Math.max(0, pct / 100))]),
+            tempMin: c.tempMin,
+            tempMax: c.tempMax,
+            humidityMin: c.humidityMin,
+            humidityMax: c.humidityMax,
+            ethyleneClass: c.ethylene.toUpperCase(),
+            pricePerTonDzd: c.pricePerTon,
+          }),
+        })
+      ),
+      apiFetch('/assumptions', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          updates: {
+            divert_loss_fraction: settings.divertFactor,
+          },
+        }),
+      }),
+      apiFetch(`/sites/${factory.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          ambientTempC: settings.yardTempC,
+          nominalTonsPerHour: settings.nominalTph,
+        }),
+      }),
+    ]);
+    useAppStore.setState({ crops, settings });
+    return { crops, settings };
+  }
+
   await waitFakeLatency(150, 250);
   useAppStore.setState({ crops, settings });
   useAppStore.getState().recomputeBoard();
@@ -713,6 +1266,9 @@ export async function saveSettings(crops: CropProfile[], settings: AppSettings) 
 export async function resetDefaultProfiles() {
   await waitFakeLatency(150, 220);
   const defaultCrops = structuredClone(cropsDefault) as CropProfile[];
+  if (await useBackend()) {
+    return saveSettings(defaultCrops, { ...DEFAULT_SETTINGS });
+  }
   useAppStore.setState({ crops: defaultCrops, settings: { ...DEFAULT_SETTINGS } });
   useAppStore.getState().recomputeBoard();
   return { crops: defaultCrops, settings: { ...DEFAULT_SETTINGS } };

@@ -159,6 +159,7 @@ export interface ConsolidationMove {
   tons: number;
   estimatedSavingDzd: number;
   reason: string;
+  batchId?: string;
 }
 
 export type BenchmarkScenario =

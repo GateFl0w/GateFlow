@@ -1,0 +1,572 @@
+// GateFlow — Agronomy & Cold-Chain Operations Decision Engine
+// Prisma Schema for PostgreSQL (Supabase compatible)
+//
+// Prototype notes from spec:
+// - All seeded data is synthetic; all DZD values are labelled assumptions.
+// - No custom authentication or personal data (Law 18-07); role switcher is a UI state.
+// - GateFlow recommends and records; humans approve or change every consequential decision.
+// - Passports are traceability records, not legal certificates.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum OperatorRole {
+  RECEIVING_MANAGER
+  GATE_OPERATOR
+  STORAGE_MANAGER
+  OPS_DIRECTOR
+}
+
+enum SiteType {
+  FACTORY
+  COLD_STORAGE
+  AGGREGATION_HUB
+  PROCESSING_PLANT
+}
+
+enum EthyleneClass {
+  EMITTER
+  SENSITIVE
+  NEUTRAL
+}
+
+enum RipenessStage {
+  GREEN
+  TURNING
+  RED
+}
+
+enum RoomStatus {
+  AVAILABLE
+  FULL
+  MAINTENANCE
+  OFFLINE
+}
+
+enum BatchStatus {
+  EN_ROUTE_FARM
+  IN_QUEUE
+  PROCESSING
+  IN_COLD_ROOM
+  COMPLETED
+  DIVERTED
+  REJECTED
+}
+
+enum IntakeSource {
+  MANUAL
+  WHATSAPP_DRAFT
+  OCR_TICKET
+}
+
+enum DecisionLevel {
+  PLAN
+  ALLOCATE
+  RECEIVE
+}
+
+enum DecisionAction {
+  PROCESS
+  COLD_ROOM
+  DELAY
+  DIVERT
+  PRE_BOOK_ROOM
+  ROUTE_PROCESSING
+  CONSOLIDATE
+}
+
+enum RiskBand {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  CHANGED
+  REJECTED
+}
+
+enum AllocationStatus {
+  PLANNED
+  ACTIVE
+  EXITED
+  CONSOLIDATED
+  CANCELLED
+}
+
+enum ConsolidationStatus {
+  SUGGESTED
+  APPROVED
+  EXECUTED
+  REJECTED
+}
+
+enum LineEventType {
+  BREAKDOWN
+  RECOVERY
+  CAPACITY_CHANGE
+}
+
+// ============================================================================
+// GEOGRAPHY, SITES & TRANSPORT
+// ============================================================================
+
+model Region {
+  id          String  @id @default(cuid())
+  code        String  @unique // e.g., "DZ-09", "DZ-23"
+  name        String  // e.g., "Blida / Mitidja"
+  isSynthetic Boolean @default(true)
+
+  sites         Site[]
+  originBatches Batch[]
+  forecasts     HarvestForecast[]
+  radarAlerts   RadarAlert[]
+  decisions     Decision[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Site {
+  id                 String   @id @default(cuid())
+  code               String   @unique
+  name               String
+  type               SiteType
+  regionId           String
+  region             Region   @relation(fields: [regionId], references: [id], onDelete: Cascade)
+  nominalTonsPerHour Float    @default(0) // 0 for pure cold-storage hubs
+  fractionOfHourDown Float    @default(0) // 0.0 - 1.0 breakdown factor
+  ambientTempC       Float?   // Manually entered gate/site ambient temp (no sensors)
+  isRented           Boolean  @default(false)
+  isSynthetic        Boolean  @default(true)
+
+  coldRooms  ColdRoom[]
+  batches    Batch[]
+  lineEvents LineEvent[]
+  decisions  Decision[]
+  routesFrom TransportRoute[] @relation("RouteFromSite")
+  routesTo   TransportRoute[] @relation("RouteToSite")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([regionId])
+  @@index([type])
+}
+
+model TransportRoute {
+  id             String  @id @default(cuid())
+  fromSiteId     String
+  fromSite       Site    @relation("RouteFromSite", fields: [fromSiteId], references: [id], onDelete: Cascade)
+  toSiteId       String
+  toSite         Site    @relation("RouteToSite", fields: [toSiteId], references: [id], onDelete: Cascade)
+  distanceKm     Float
+  costPerTonDzd  Float   // Labelled assumption
+  transitHours   Float
+  isAssumed      Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([fromSiteId, toSiteId])
+}
+
+// ============================================================================
+// CROP PROFILES (JSON-DRIVEN, NO CROP-SPECIFIC CODE)
+// ============================================================================
+
+model CropProfile {
+  id                  String        @id @default(cuid())
+  name                String        @unique // "tomato", "potato", "apple"
+  displayName         String
+  // { "green": number, "turning": number, "red": number } in hours
+  shelfLifeByRipeness Json
+  heatSensitivity     Float
+  // Array of [risk, lossFraction] tuples: [[0.0, 0.0], [0.3, 0.08], ...]
+  lossTable           Json
+  tempMin             Float
+  tempMax             Float
+  humidityMin         Float
+  humidityMax         Float
+  ethyleneClass       EthyleneClass
+  pricePerTonDzd      Float         // Labelled assumption
+  isAssumed           Boolean       @default(true)
+
+  batches   Batch[]
+  forecasts HarvestForecast[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ============================================================================
+// COLD ROOMS & MANUAL READINGS
+// ============================================================================
+
+model ColdRoom {
+  id                     String     @id @default(cuid())
+  code                   String     @unique
+  name                   String
+  siteId                 String
+  site                   Site       @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  isRented               Boolean    @default(false)
+  capacityTons           Float
+  usedTons               Float      @default(0)
+  // GateFlow records target & logged climate values; it never controls equipment.
+  targetTempC            Float
+  targetHumidityPct      Float
+  lastLoggedTempC        Float?
+  lastLoggedHumidityPct  Float?
+  lastLoggedAt           DateTime?
+  rentPerTonDayDzd       Float      @default(0) // Assumed DZD
+  energyCostPerTonDayDzd Float      @default(0) // Assumed DZD
+  status                 RoomStatus @default(AVAILABLE)
+  isSynthetic            Boolean    @default(true)
+
+  readings             RoomReading[]
+  allocations          RoomAllocation[]
+  passports            Passport[]
+  recommendedDecisions Decision[]          @relation("DecisionRecommendedRoom")
+  chosenDecisions      Decision[]          @relation("DecisionChosenRoom")
+  optionTargets        DecisionOption[]
+  movesFrom            ConsolidationMove[] @relation("ConsolidationFromRoom")
+  movesTo              ConsolidationMove[] @relation("ConsolidationToRoom")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([siteId])
+  @@index([status])
+}
+
+model RoomReading {
+  id             String       @id @default(cuid())
+  roomId         String
+  room           ColdRoom     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  tempC          Float
+  humidityPct    Float
+  recordedByRole OperatorRole
+  recordedByName String?
+  note           String?
+  recordedAt     DateTime     @default(now())
+
+  @@index([roomId, recordedAt])
+}
+
+// ============================================================================
+// PRODUCE BATCHES / TRUCK LOADS & ALLOCATIONS
+// ============================================================================
+
+model Batch {
+  id                      String        @id @default(cuid())
+  batchCode               String        @unique
+  originLabel             String        // Non-PII synthetic farm/cooperative label
+  originRegionId          String
+  originRegion            Region        @relation(fields: [originRegionId], references: [id])
+  destinationSiteId       String
+  destinationSite         Site          @relation(fields: [destinationSiteId], references: [id])
+  cropId                  String
+  crop                    CropProfile   @relation(fields: [cropId], references: [id])
+  tonnage                 Float
+  ripeness                RipenessStage
+  remainingShelfLifeHours Float
+  ambientTempC            Float?        // Manually entered at gate
+  targetStorageDays       Int?          // Used by Allocate level
+  intakeSource            IntakeSource  @default(MANUAL)
+  rawIntakeText           String?       // Raw WhatsApp/OCR draft pending human confirm
+  intakeConfirmed         Boolean       @default(true)
+  status                  BatchStatus   @default(IN_QUEUE)
+  queuePosition           Int?
+  expectedArrivalAt       DateTime?
+  arrivedAt               DateTime?
+  isSynthetic             Boolean       @default(true)
+
+  allocations        RoomAllocation[]
+  decisions          Decision[]
+  passports          Passport[]
+  consolidationMoves ConsolidationMove[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, queuePosition])
+  @@index([destinationSiteId])
+  @@index([cropId])
+}
+
+model RoomAllocation {
+  id                   String           @id @default(cuid())
+  batchId              String
+  batch                Batch            @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  roomId               String
+  room                 ColdRoom         @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  decisionId           String?          @unique
+  decision             Decision?        @relation(fields: [decisionId], references: [id])
+  tonsAllocated        Float
+  enteredAt            DateTime         @default(now())
+  shelfLifeCeilingAt   DateTime
+  plannedExitAt        DateTime
+  actualExitAt         DateTime?
+  ethyleneConflictFlag Boolean          @default(false)
+  status               AllocationStatus @default(PLANNED)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([roomId, status])
+  @@index([batchId])
+  @@index([plannedExitAt])
+}
+
+model ConsolidationMove {
+  id                      String              @id @default(cuid())
+  batchId                 String
+  batch                   Batch               @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  fromRoomId              String
+  fromRoom                ColdRoom            @relation("ConsolidationFromRoom", fields: [fromRoomId], references: [id])
+  toRoomId                String
+  toRoom                  ColdRoom            @relation("ConsolidationToRoom", fields: [toRoomId], references: [id])
+  tonsMoved               Float
+  freesWholeRoom          Boolean             @default(false)
+  estimatedEnergySavedDzd Float               // Labelled assumption
+  status                  ConsolidationStatus @default(SUGGESTED)
+  approvedByRole          OperatorRole?
+  approvedAt              DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+}
+
+// ============================================================================
+// ENGINE DECISIONS, HUMAN APPROVALS & LINE BREAKDOWNS
+// ============================================================================
+
+model Decision {
+  id                    String         @id @default(cuid())
+  level                 DecisionLevel
+  batchId               String?
+  batch                 Batch?         @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  siteId                String?
+  site                  Site?          @relation(fields: [siteId], references: [id])
+  regionId              String?
+  region                Region?        @relation(fields: [regionId], references: [id])
+  computedWaitHours     Float?
+  computedRisk          Float?         // clamp(wait_hours * heat_sensitivity / shelf_life, 0, 1)
+  riskBand              RiskBand?      // Label paired with risk score (never colour alone)
+  recommendedAction     DecisionAction
+  recommendedRoomId     String?
+  recommendedRoom       ColdRoom?      @relation("DecisionRecommendedRoom", fields: [recommendedRoomId], references: [id])
+  status                ApprovalStatus @default(PENDING)
+  chosenAction          DecisionAction?
+  chosenRoomId          String?
+  chosenRoom            ColdRoom?      @relation("DecisionChosenRoom", fields: [chosenRoomId], references: [id])
+  overrideReason        String?
+  decidedByRole         OperatorRole?
+  decidedByName         String?
+  decidedAt             DateTime?
+  actualOutcomeJson     Json?          // Records what actually happened after decision
+  actualSpoilageLossDzd Float?
+  isAssumedDzd          Boolean        @default(true)
+
+  options    DecisionOption[]
+  allocation RoomAllocation?
+  passport   Passport?
+  radarAlert RadarAlert?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([level, status])
+  @@index([batchId])
+}
+
+model DecisionOption {
+  id                   String         @id @default(cuid())
+  decisionId           String
+  decision             Decision       @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  rank                 Int
+  action               DecisionAction
+  targetRoomId         String?
+  targetRoom           ColdRoom?      @relation(fields: [targetRoomId], references: [id])
+  isFeasible           Boolean        @default(true)
+  infeasibleReason     String?
+  waitLossDzd          Float          @default(0)
+  rentCostDzd          Float          @default(0)
+  transportCostDzd     Float          @default(0)
+  energyCostDzd        Float          @default(0)
+  decayLossDzd         Float          @default(0)
+  totalCostDzd         Float
+  shelfLifeImpactHours Float?
+
+  @@index([decisionId, rank])
+}
+
+model LineEvent {
+  id             String        @id @default(cuid())
+  siteId         String
+  site           Site          @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  eventType      LineEventType
+  fractionDown   Float         // 0.0 - 1.0
+  note           String?
+  reportedByRole OperatorRole
+  startedAt      DateTime      @default(now())
+  endedAt        DateTime?
+
+  @@index([siteId, startedAt])
+}
+
+// ============================================================================
+// DIGITAL COLD-CHAIN PASSPORTS (TRACEABILITY ONLY, NOT A LEGAL CERTIFICATE)
+// ============================================================================
+
+model Passport {
+  id                 String    @id @default(cuid())
+  passportNumber     String    @unique
+  batchId            String
+  batch              Batch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  decisionId         String    @unique
+  decision           Decision  @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  roomId             String?
+  room               ColdRoom? @relation(fields: [roomId], references: [id])
+  originLabel        String
+  cropName           String
+  tonnage            Float
+  entryTime          DateTime
+  shelfLifeCeiling   DateTime
+  plannedExitDate    DateTime
+  actualExitDate     DateTime?
+  pdfUrl             String?
+  isTraceabilityOnly Boolean   @default(true)
+  issuedAt           DateTime  @default(now())
+
+  @@index([batchId])
+}
+
+// ============================================================================
+// 21-DAY HARVEST WAVE & CAPACITY RADAR (PLAN LEVEL)
+// ============================================================================
+
+model HarvestForecast {
+  id                    String      @id @default(cuid())
+  regionId              String
+  region                Region      @relation(fields: [regionId], references: [id], onDelete: Cascade)
+  cropId                String
+  crop                  CropProfile @relation(fields: [cropId], references: [id], onDelete: Cascade)
+  weekStartDate         DateTime
+  horizonDays           Int         @default(21)
+  predictedTonsModel    Float       // scikit-learn model forecast
+  predictedTonsBaseline Float       // Naive baseline forecast (always shown side-by-side)
+  modelMae              Float?
+  baselineMae           Float?
+  availableCapacityTons Float
+  deficitTons           Float       // Positive when demand exceeds regional cold capacity
+  ndviSynthetic         Float?
+  weatherSummary        String?
+  isSynthetic           Boolean     @default(true)
+
+  alerts RadarAlert[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([regionId, weekStartDate])
+}
+
+model RadarAlert {
+  id                String          @id @default(cuid())
+  forecastId        String
+  forecast          HarvestForecast @relation(fields: [forecastId], references: [id], onDelete: Cascade)
+  regionId          String
+  region            Region          @relation(fields: [regionId], references: [id])
+  severity          RiskBand
+  deficitTons       Float
+  recommendedAction DecisionAction  // PRE_BOOK_ROOM or ROUTE_PROCESSING
+  status            ApprovalStatus  @default(PENDING)
+  decisionId        String?         @unique
+  decision          Decision?       @relation(fields: [decisionId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([regionId, status])
+}
+
+// ============================================================================
+// BENCHMARK (FCFS / NEAREST ROOM VS GATEFLOW)
+// ============================================================================
+
+model BenchmarkRun {
+  id                         String  @id @default(cuid())
+  name                       String
+  scenarioCount              Int     @default(30)
+  baselineSpoilageDzd        Float
+  baselineEnergyDzd          Float
+  baselineAvgWaitHours       Float
+  baselineContaminationCount Int
+  baselineRejectedCount      Int
+  gateflowSpoilageDzd        Float
+  gateflowEnergyDzd          Float
+  gateflowAvgWaitHours       Float
+  gateflowContaminationCount Int
+  gateflowRejectedCount      Int
+  savingsDzd                 Float
+  limitationsNotes           Json    // Cases where GateFlow does not help
+  isAssumedDzd               Boolean @default(true)
+  isSynthetic                Boolean @default(true)
+
+  batchResults BenchmarkBatchResult[]
+
+  createdAt DateTime @default(now())
+}
+
+model BenchmarkBatchResult {
+  id                    String         @id @default(cuid())
+  runId                 String
+  run                   BenchmarkRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  batchCode             String
+  cropName              String
+  tonnage               Float
+  baselineAction        DecisionAction
+  baselineWaitHours     Float
+  baselineCostDzd       Float
+  baselineContamination Boolean        @default(false)
+  gateflowAction        DecisionAction
+  gateflowWaitHours     Float
+  gateflowCostDzd       Float
+  gateflowContamination Boolean        @default(false)
+  gateflowHelped        Boolean
+  note                  String?
+
+  @@index([runId])
+}
+
+// ============================================================================
+// SETTINGS DRAWER — ASSUMPTIONS & PARAMETERS
+// ============================================================================
+
+model AssumptionConfig {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  label       String
+  valueNumber Float?
+  valueJson   Json?
+  unit        String
+  isAssumed   Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+}

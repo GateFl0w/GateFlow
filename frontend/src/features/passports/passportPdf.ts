@@ -1,7 +1,28 @@
 import { jsPDF } from 'jspdf';
+import { getApiConnectionStatus } from '../../api/client';
 import type { Passport } from '../../data/types';
 
-export function downloadPassportPdf(passport: Passport): void {
+export async function downloadPassportPdf(passport: Passport): Promise<void> {
+  // When linked to the live Express backend, use the backend's pdfkit endpoint first
+  if (getApiConnectionStatus() === 'backend') {
+    try {
+      const baseUrl = import.meta.env.VITE_API_URL || '';
+      const res = await fetch(`${baseUrl}/api/passport/${encodeURIComponent(passport.id)}.pdf`);
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${passport.id}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+    } catch {
+      // Fall back to client-side jsPDF generation
+    }
+  }
+
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const left = 56;
   let y = 64;
