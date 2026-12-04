@@ -11,6 +11,7 @@ import {
   RoomStatus,
   SiteType,
 } from '@prisma/client';
+import wilayaData from 'geoalgeria/data/wilayas.json';
 import { runBenchmark } from '../engine/benchmark';
 import { extractLoadDraft } from '../engine/extract';
 import { generateRegionalForecasts, RegionForecastInput } from '../engine/forecast';
@@ -90,6 +91,7 @@ export async function listRooms(prisma: PrismaClient) {
       siteId: room.siteId,
       siteName: room.site.name,
       regionName: room.site.region.name,
+      regionCode: room.site.region.code,
       isRented: room.isRented,
       capacityTons: room.capacityTons,
       usedTons: room.usedTons,
@@ -109,33 +111,72 @@ export async function listRooms(prisma: PrismaClient) {
   };
 }
 
-// Create a new cold room using AssumptionConfig defaults when rates are omitted.
-export async function createRoom(prisma: PrismaClient, input: CreateRoomInput) {
-  const [assumptions, site] = await Promise.all([
-    loadAssumptions(prisma),
-    prisma.site.findUnique({ where: { id: input.siteId } }),
-  ]);
-
-  if (!site) {
-    throw new AppError(404, 'SITE_NOT_FOUND', `Site "${input.siteId}" not found`);
+async function getOrCreateWilayaSite(
+  tx: Prisma.TransactionClient,
+  wilayaCode?: number,
+  currentSite?: { id: string; region: { code: string } },
+) {
+  const wilaya = wilayaData.wilayas.find((entry) => entry.code === wilayaCode);
+  if (!wilaya) {
+    throw new AppError(404, 'WILAYA_NOT_FOUND', `Wilaya code "${wilayaCode}" not found`);
   }
 
-  const room = await prisma.coldRoom.create({
+  const code = `DZ-${String(wilaya.code).padStart(2, '0')}`;
+  if (currentSite?.region.code === code) return currentSite.id;
+
+  const existingSite = await tx.site.findFirst({
+    where: { region: { code } },
+    orderBy: { code: 'asc' },
+    select: { id: true },
+  });
+  if (existingSite) return existingSite.id;
+
+  await tx.region.createMany({ data: { code, name: wilaya.name_en }, skipDuplicates: true });
+  const region = await tx.region.findUniqueOrThrow({ where: { code } });
+  const siteCode = `CS-${code}`;
+  await tx.site.createMany({
     data: {
-      code: input.code,
-      name: input.name,
-      siteId: input.siteId,
-      isRented: input.isRented,
-      capacityTons: input.capacityTons,
-      usedTons: 0,
-      targetTempC: input.targetTempC,
-      targetHumidityPct: input.targetHumidityPct,
-      rentPerTonDayDzd:
-        input.rentPerTonDayDzd ?? (input.isRented ? assumptions.defaultRentPerTonDayDzd : 0),
-      energyCostPerTonDayDzd: input.energyCostPerTonDayDzd ?? assumptions.defaultEnergyPerTonDayDzd,
-      status: RoomStatus.AVAILABLE,
-      isSynthetic: true,
+      code: siteCode,
+      name: `${region.name} Cold Storage`,
+      type: SiteType.COLD_STORAGE,
+      regionId: region.id,
     },
+    skipDuplicates: true,
+  });
+  const site = await tx.site.findUniqueOrThrow({
+    where: { code: siteCode, regionId: region.id },
+    select: { id: true },
+  });
+  return site.id;
+}
+
+// Create a new cold room using AssumptionConfig defaults when rates are omitted.
+export async function createRoom(prisma: PrismaClient, input: CreateRoomInput) {
+  const assumptions = await loadAssumptions(prisma);
+  const room = await prisma.$transaction(async (tx) => {
+    if (input.siteId && !(await tx.site.findUnique({ where: { id: input.siteId } }))) {
+      throw new AppError(404, 'SITE_NOT_FOUND', `Site "${input.siteId}" not found`);
+    }
+
+    const siteId = input.siteId ?? (await getOrCreateWilayaSite(tx, input.wilayaCode));
+    return tx.coldRoom.create({
+      data: {
+        code: input.code,
+        name: input.name,
+        siteId,
+        isRented: input.isRented,
+        capacityTons: input.capacityTons,
+        usedTons: 0,
+        targetTempC: input.targetTempC,
+        targetHumidityPct: input.targetHumidityPct,
+        rentPerTonDayDzd:
+          input.rentPerTonDayDzd ?? (input.isRented ? assumptions.defaultRentPerTonDayDzd : 0),
+        energyCostPerTonDayDzd: input.energyCostPerTonDayDzd ?? assumptions.defaultEnergyPerTonDayDzd,
+        status: RoomStatus.AVAILABLE,
+        isSynthetic: true,
+      },
+      include: { site: { include: { region: true } } },
+    });
   });
 
   return { room, assumption: true };
@@ -143,13 +184,19 @@ export async function createRoom(prisma: PrismaClient, input: CreateRoomInput) {
 
 // Update cold room properties or log a manual temperature/humidity reading.
 export async function updateRoom(prisma: PrismaClient, roomId: string, input: UpdateRoomInput) {
-  const existing = await prisma.coldRoom.findUnique({ where: { id: roomId } });
-  if (!existing) {
-    throw new AppError(404, 'ROOM_NOT_FOUND', `ColdRoom "${roomId}" not found`);
-  }
-
   const now = new Date();
   const updated = await prisma.$transaction(async (tx) => {
+    const existing = await tx.coldRoom.findUnique({
+      where: { id: roomId },
+      select: { site: { select: { id: true, region: { select: { code: true } } } } },
+    });
+    if (!existing) {
+      throw new AppError(404, 'ROOM_NOT_FOUND', `ColdRoom "${roomId}" not found`);
+    }
+    const siteId = input.wilayaCode === undefined
+      ? undefined
+      : await getOrCreateWilayaSite(tx, input.wilayaCode, existing.site);
+
     if (input.logReading) {
       await tx.roomReading.create({
         data: {
@@ -168,6 +215,7 @@ export async function updateRoom(prisma: PrismaClient, roomId: string, input: Up
       where: { id: roomId },
       data: {
         ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(siteId !== undefined ? { siteId } : {}),
         ...(input.isRented !== undefined ? { isRented: input.isRented } : {}),
         ...(input.capacityTons !== undefined ? { capacityTons: input.capacityTons } : {}),
         ...(input.targetTempC !== undefined ? { targetTempC: input.targetTempC } : {}),
@@ -190,7 +238,7 @@ export async function updateRoom(prisma: PrismaClient, roomId: string, input: Up
           : {}),
       },
       include: {
-        site: true,
+        site: { include: { region: true } },
         allocations: {
           where: { status: AllocationStatus.ACTIVE },
           include: { batch: { include: { crop: true } } },

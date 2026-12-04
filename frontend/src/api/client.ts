@@ -1,5 +1,6 @@
 import cropsDefault from '../data/crops.json';
 import { DEFAULT_SETTINGS } from '../data/seed';
+import { getWilaya } from '../data/wilayas';
 import type {
   AllocatorBatch,
   AllocatorRoomResult,
@@ -1206,17 +1207,18 @@ export async function saveRoom(roomInput: {
   rentPerTonDay: number;
   transportPerTon: number;
 }) {
+  const wilaya = getWilaya(roomInput.region);
+  if (!wilaya) throw new Error('Enter a valid wilaya name or code.');
+
   if (await useBackend()) {
-    const sitesRes = await apiFetch<{ sites: any[] }>('/sites');
-    const matchingSite =
-      sitesRes.sites.find((s) => s.region?.name === roomInput.region) ?? sitesRes.sites[0];
-    const code = `CR-${roomInput.region.slice(0, 3).toUpperCase()}-${Date.now().toString().slice(-3)}`;
+    const suffix = crypto.getRandomValues(new Uint32Array(2)).join('-');
+    const code = `CR-${wilaya.code}-${suffix}`;
     const res = await apiFetch<{ room: any }>('/rooms', {
       method: 'POST',
       body: JSON.stringify({
         code,
         name: roomInput.name,
-        siteId: matchingSite.id,
+        wilayaCode: wilaya.code,
         isRented: roomInput.rented,
         capacityTons: roomInput.capacityTons,
         targetTempC: roomInput.tempC,
@@ -1232,12 +1234,12 @@ export async function saveRoom(roomInput: {
 
   await waitFakeLatency();
   const s = useAppStore.getState();
-  const prefix = roomInput.region.slice(0, 2).toUpperCase();
+  const prefix = wilaya.name.slice(0, 2).toUpperCase();
   const id = `${prefix}-R${s.rooms.length + 1}`;
   const newRoom: Room = {
     id,
     name: roomInput.name,
-    region: roomInput.region,
+    region: wilaya.name,
     rented: roomInput.rented,
     capacityTons: roomInput.capacityTons,
     freeTons: roomInput.capacityTons,
@@ -1292,11 +1294,17 @@ export interface RoomEditInput {
 }
 
 export async function updateRoom(roomId: string, input: RoomEditInput) {
+  const wilaya = input.region === undefined ? undefined : getWilaya(input.region);
+  if (input.region !== undefined && !wilaya) {
+    throw new Error('Enter a valid wilaya name or code.');
+  }
+
   if (await useBackend()) {
     const res = await apiFetch<{ room: any }>(`/rooms/${roomId}`, {
       method: 'PATCH',
       body: JSON.stringify({
         ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(wilaya ? { wilayaCode: wilaya.code } : {}),
         ...(input.rented !== undefined ? { isRented: input.rented } : {}),
         ...(input.capacityTons !== undefined ? { capacityTons: input.capacityTons } : {}),
         ...(input.tempC !== undefined ? { targetTempC: input.tempC } : {}),
@@ -1327,7 +1335,7 @@ export async function updateRoom(roomId: string, input: RoomEditInput) {
     return {
       ...r,
       ...(input.name !== undefined ? { name: input.name } : {}),
-      ...(input.region !== undefined ? { region: input.region } : {}),
+      ...(wilaya ? { region: wilaya.name } : {}),
       ...(input.rented !== undefined ? { rented: input.rented } : {}),
       ...(input.capacityTons !== undefined
         ? { capacityTons: newCapacity, freeTons: Math.max(0, newCapacity - usedTons) }

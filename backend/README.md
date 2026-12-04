@@ -61,8 +61,8 @@ npm run db:seed
 | `GET` | `/api/profiles` | List zod-validated crop profiles (`tomato`, `potato`, `apple`) |
 | `GET` | `/api/regions` | List regions with cold-room capacity totals |
 | `GET` | `/api/rooms` | List cold rooms with derived FIFO/FEFO `roomPosition` (`DOOR`/`MIDDLE`/`BACK`) |
-| `POST` | `/api/rooms` | Create a cold room (uses `AssumptionConfig` defaults if rates omitted) |
-| `PATCH` | `/api/rooms/:id` | Update room capacity/status or log a manual temperature/humidity reading |
+| `POST` | `/api/rooms` | Create a cold room by `siteId` or numeric `wilayaCode` (uses `AssumptionConfig` defaults if rates are omitted) |
+| `PATCH` | `/api/rooms/:id` | Update room details, change its `wilayaCode`, or log a manual temperature/humidity reading |
 | `GET` | `/api/loads` | List incoming and stored batches |
 | `POST` | `/api/loads` | Add an incoming or en-route load |
 | `GET` | `/api/forecast` | Synthetic 21-day NDVI/weather regression vs naive baseline + regional deficits |

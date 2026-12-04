@@ -72,7 +72,8 @@ export function mapBackendRoom(r: any): Room {
   return {
     id: String(r.id),
     name: String(r.name),
-    region: String(r.regionName ?? r.site?.region?.name ?? 'Ain Defla'),
+    region: String(r.regionName ?? r.site?.region?.name ?? ''),
+    regionCode: r.regionCode ?? r.site?.region?.code,
     rented: Boolean(r.isRented),
     capacityTons: cap,
     freeTons: free,

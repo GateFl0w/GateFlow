@@ -12,6 +12,7 @@
   "dependencies": {
     "@types/leaflet": "^1.9.23",
     "framer-motion": "^11.15.0",
+    "geoalgeria": "^2.7.0",
     "i18next": "^24.2.0",
     "jspdf": "^2.5.2",
     "leaflet": "^1.9.4",

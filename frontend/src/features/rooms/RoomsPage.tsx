@@ -11,6 +11,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { deleteRoom, getRooms, logRoomTemp, saveRoom, updateRoom } from '../../api/client';
 import type { CropProfile, Room } from '../../data/types';
+import { wilayas } from '../../data/wilayas';
 import { useAppStore } from '../../store/useAppStore';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -22,40 +23,6 @@ import { Select } from '../../components/ui/Select';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Tabs } from '../../components/ui/Tabs';
 import { AlgeriaMiniMap } from './AlgeriaMiniMap';
-
-// Regions that can be placed on the mini map (used as datalist suggestions).
-const MAPPED_REGIONS = [
-  'Ain Defla',
-  'Algiers',
-  'Oran',
-  'Batna',
-  'El Oued',
-  'Blida',
-  'Tizi Ouzou',
-  'Bejaia',
-  'Setif',
-  'Constantine',
-  'Annaba',
-  'Skikda',
-  'Mostaganem',
-  'Relizane',
-  'Chlef',
-  'Tiaret',
-  'Tlemcen',
-  'Sidi Bel Abbes',
-  'Mascara',
-  'Djelfa',
-  'Bouira',
-  'Medea',
-  "M'Sila",
-  'Biskra',
-  'Ouargla',
-  'Ghardaia',
-  'Bechar',
-  'Adrar',
-  'Tindouf',
-  'Tamanrasset',
-];
 
 interface RoomFormState {
   name: string;
@@ -72,7 +39,7 @@ interface RoomFormState {
 function emptyForm(): RoomFormState {
   return {
     name: '',
-    region: 'Ain Defla',
+    region: '',
     rented: false,
     capacityTons: '100',
     tempC: '6',
@@ -222,7 +189,7 @@ export const RoomsPage: React.FC = () => {
   const validateForm = (): string[] => {
     const issues: string[] = [];
     if (!form.name.trim()) issues.push('Room name is required.');
-    if (!form.region.trim()) issues.push('Region (wilaya) is required.');
+    if (!form.region.trim()) issues.push('Wilaya is required.');
     const cap = Number(form.capacityTons);
     if (Number.isNaN(cap) || cap < 1) issues.push('Capacity must be at least 1 ton.');
     const temp = Number(form.tempC);
@@ -258,7 +225,9 @@ export const RoomsPage: React.FC = () => {
       if (roomModal?.mode === 'edit' && roomModal.room) {
         await updateRoom(roomModal.room.id, {
           name: form.name.trim(),
-          region: form.region.trim(),
+          ...(form.region.trim() !== roomModal.room.region.trim()
+            ? { region: form.region.trim() }
+            : {}),
           rented: form.rented,
           capacityTons: Math.round(Number(form.capacityTons)),
           tempC: Number(form.tempC),
@@ -342,7 +311,6 @@ export const RoomsPage: React.FC = () => {
   }
 
   const regionsList = Array.from(new Set(rooms.map((r) => r.region)));
-  const regionSuggestions = Array.from(new Set([...regionsList, ...MAPPED_REGIONS]));
   const filteredRooms = rooms.filter((r) => {
     if (ownershipFilter === 'rented' && !r.rented) return false;
     if (ownershipFilter === 'owned' && r.rented) return false;
@@ -697,19 +665,20 @@ export const RoomsPage: React.FC = () => {
           />
           <div>
             <Input
-              label="Region (wilaya)"
+              label="Wilaya"
               placeholder="e.g. Ain Defla"
               list="gf-region-options"
+              aria-describedby="gf-region-hint"
               value={form.region}
               onChange={(e) => setForm((f) => ({ ...f, region: e.target.value }))}
             />
             <datalist id="gf-region-options">
-              {regionSuggestions.map((reg) => (
-                <option key={reg} value={reg} />
+              {wilayas.map((wilaya) => (
+                <option key={wilaya.code} value={wilaya.name} />
               ))}
             </datalist>
-            <p className="text-[12px] text-muted mt-1 mb-0">
-              Type any wilaya. Rooms in mapped wilayas appear on the mini map.
+            <p id="gf-region-hint" className="text-[12px] text-muted mt-1 mb-0">
+              Enter a wilaya name or code. The map uses a shared point for each wilaya.
             </p>
           </div>
           <label className="flex items-center gap-2 min-h-[44px] cursor-pointer text-[14px] font-medium">

@@ -4,18 +4,22 @@ import { z } from 'zod';
 export const createRoomSchema = z.object({
   code: z.string().min(1),
   name: z.string().min(1),
-  siteId: z.string().min(1),
+  siteId: z.string().min(1).optional(),
+  wilayaCode: z.number().int().positive().optional(),
   isRented: z.boolean().default(false),
   capacityTons: z.number().positive(),
   targetTempC: z.number(),
   targetHumidityPct: z.number().min(0).max(100),
   rentPerTonDayDzd: z.number().nonnegative().optional(),
   energyCostPerTonDayDzd: z.number().nonnegative().optional(),
+}).refine((room) => Boolean(room.siteId) !== Boolean(room.wilayaCode), {
+  message: 'Provide either siteId or wilayaCode',
 });
 
 // Validate PATCH /api/rooms/:id payload including optional manual temperature log.
 export const updateRoomSchema = z.object({
   name: z.string().min(1).optional(),
+  wilayaCode: z.number().int().positive().optional(),
   isRented: z.boolean().optional(),
   capacityTons: z.number().positive().optional(),
   targetTempC: z.number().optional(),

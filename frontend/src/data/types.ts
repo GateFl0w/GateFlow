@@ -27,6 +27,7 @@ export interface Room {
   id: string;
   name: string;
   region: string;
+  regionCode?: string;
   rented: boolean;
   capacityTons: number;
   freeTons: number;
