@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { getPassports } from '../../api/client';
 import type { Passport } from '../../data/types';
 import { useAppStore } from '../../store/useAppStore';
+import { BrandLogo } from '../../components/BrandLogo';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -133,16 +134,7 @@ export const PassportDetailPage: React.FC = () => {
       <article className="bg-white text-ink rounded-card border border-surface-2 p-6 sm:p-10 flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-surface-2">
           <div className="flex items-center gap-2.5">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <rect x="3" y="4" width="3" height="16" rx="1.5" fill="currentColor" />
-              <rect x="18" y="4" width="3" height="16" rx="1.5" fill="currentColor" />
-              <path
-                d="M6 14C9.5 14 9.5 9.5 12 9.5C14.5 9.5 14.5 14 18 14"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </svg>
+            <BrandLogo className="w-7 h-7" title="GateFlow" />
             <span className="text-[22px] font-bold">GateFlow</span>
           </div>
           <span className="text-[13px] font-semibold text-accent">

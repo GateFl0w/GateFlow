@@ -18,6 +18,7 @@ import type { Language, SiteId, UserRole } from '../data/types';
 import { AddLoadModal } from '../features/receiving/AddLoadModal';
 import { SettingsDrawer } from '../features/settings/SettingsDrawer';
 import { useAppStore } from '../store/useAppStore';
+import { BrandLogo } from '../components/BrandLogo';
 import { Modal } from '../components/ui/Modal';
 import { Select } from '../components/ui/Select';
 import { ToastContainer } from '../components/ui/Toast';
@@ -114,23 +115,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             to="/"
             className="flex items-center gap-2.5 px-2.5 py-2 rounded-btn text-paper no-underline"
           >
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-              className="shrink-0"
-            >
-              <rect x="3" y="4" width="3" height="16" rx="1.5" fill="currentColor" />
-              <rect x="18" y="4" width="3" height="16" rx="1.5" fill="currentColor" />
-              <path
-                d="M6 14C9.5 14 9.5 9.5 12 9.5C14.5 9.5 14.5 14 18 14"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </svg>
+            <BrandLogo className="w-7 h-7 shrink-0" title="GateFlow" />
             <span className="hidden lg:inline text-[22px] font-bold leading-none tracking-tight">
               {t('brand')}
             </span>
