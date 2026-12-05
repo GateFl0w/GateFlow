@@ -17,7 +17,7 @@ The demo uses synthetic lots, crops, sites, and forecast inputs. DZD values are 
 | Live walkthrough | [Demo script](docs/demo.md#gateflow-judge-walkthrough) |
 | Marketing Document | [PDF](docs/GateFlow_Marketing_Document.pdf) |
 | International evidence and benchmark report | **[NEEDS INPUT]** Add the reviewed report to `docs/` and link its PDF/Markdown versions here. |
-| Business Document | **[NEEDS INPUT]** Public link |
+| Business Document | [PDF](docs/Business_document.pdf) |
  
 ## Interface screenshots
  
