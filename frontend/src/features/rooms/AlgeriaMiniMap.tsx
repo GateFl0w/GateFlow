@@ -73,7 +73,7 @@ export const AlgeriaMiniMap: React.FC<AlgeriaMiniMapProps> = ({
   return (
     <div className="flex flex-col gap-2">
       <div
-        className="isolate rounded-btn overflow-hidden border border-surface-2"
+        className="gf-map-wrapper isolate rounded-btn overflow-hidden border border-surface-2 shadow-sm"
         style={{ height: 360 }}
         dir="ltr"
       >
@@ -99,9 +99,11 @@ export const AlgeriaMiniMap: React.FC<AlgeriaMiniMapProps> = ({
             const selected = group.rooms.some((room) => room.id === selectedRoomId);
             const diameter = Math.round(22 + Math.min(20, Math.sqrt(Math.max(1, capacity)) * 2));
             const title = shared ? `${group.name} · ${group.rooms.length} rooms` : firstRoom.name;
-            const label = shared ? `${group.rooms.length}` : firstRoom.contents.length > 0
-              ? `${roomUsedPercent(firstRoom)}%`
-              : '❄';
+            const label = shared
+              ? `${group.rooms.length}`
+              : firstRoom.contents.length > 0
+                ? `${roomUsedPercent(firstRoom)}%`
+                : '❄';
             const icon = L.divIcon({
               className: 'gf-room-marker',
               html: `<div class="gf-room-pin ${critical ? 'gf-room-pin-critical' : ''} ${

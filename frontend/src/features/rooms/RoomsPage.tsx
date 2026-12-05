@@ -329,7 +329,7 @@ export const RoomsPage: React.FC = () => {
             <MapPin className="w-4 h-4" aria-hidden="true" />
             Cold rooms across Algeria
           </h2>
-          <span className="text-secondary text-[13px] tabular-nums" dir="ltr">
+          <span className="inline-flex items-center rounded-chip bg-surface-2 px-3 py-1 text-[12.5px] font-medium text-ink tabular-nums" dir="ltr">
             {rooms.length} rooms · {totalFreeTons.toLocaleString('en-US')} t free of{' '}
             {totalCapacityTons.toLocaleString('en-US')} t
           </span>
@@ -403,7 +403,7 @@ export const RoomsPage: React.FC = () => {
                 ease: [0.2, 0.8, 0.2, 1],
               }}
             >
-              <Card className="flex flex-col gap-3 h-full justify-between">
+              <Card className="flex flex-col gap-3 h-full justify-between transition-shadow duration-200 hover:shadow-lg">
                 <div className="flex flex-col gap-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -413,9 +413,29 @@ export const RoomsPage: React.FC = () => {
                         {room.region}
                       </div>
                     </div>
-                    <Badge variant={room.rented ? 'medium' : 'surface'}>
-                      {room.rented ? 'Rented' : 'Owned'}
-                    </Badge>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Badge variant={room.rented ? 'medium' : 'surface'}>
+                        {room.rented ? 'Rented' : 'Owned'}
+                      </Badge>
+                      <button
+                        type="button"
+                        aria-label={`Edit ${room.name}`}
+                        title={`Edit ${room.name}`}
+                        onClick={() => openEditRoom(room)}
+                        className="w-9 h-9 inline-flex items-center justify-center rounded-btn text-ink hover:bg-surface-2 transition-colors cursor-pointer"
+                      >
+                        <Pencil className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${room.name}`}
+                        title={`Delete ${room.name}`}
+                        onClick={() => setDeleteTarget(room)}
+                        className="w-9 h-9 inline-flex items-center justify-center rounded-btn text-accent hover:bg-accent-tint transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Capacity bar */}
@@ -477,6 +497,7 @@ export const RoomsPage: React.FC = () => {
                 <div className="flex items-center gap-2 pt-2 border-t border-surface-2">
                   <Button
                     variant="primary"
+                    className="flex-1"
                     onClick={() => {
                       setPlannedDaysAdjust(3);
                       setMapRoomId(room.id);
@@ -485,26 +506,12 @@ export const RoomsPage: React.FC = () => {
                   >
                     {t('actions.open')}
                   </Button>
-                  <Button variant="secondary" onClick={() => handleOpenLogTemp(room)}>
+                  <Button
+                    variant="secondary"
+                    className="flex-1"
+                    onClick={() => handleOpenLogTemp(room)}
+                  >
                     {t('actions.logTemp')}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    aria-label={`Edit ${room.name}`}
-                    title={`Edit ${room.name}`}
-                    onClick={() => openEditRoom(room)}
-                    className="px-3"
-                  >
-                    <Pencil className="w-4 h-4" aria-hidden="true" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    aria-label={`Delete ${room.name}`}
-                    title={`Delete ${room.name}`}
-                    onClick={() => setDeleteTarget(room)}
-                    className="px-3 text-accent hover:bg-accent-tint"
-                  >
-                    <Trash2 className="w-4 h-4" aria-hidden="true" />
                   </Button>
                 </div>
               </Card>

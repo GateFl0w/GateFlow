@@ -85,6 +85,16 @@
 }
 
 /* === OpenStreetMap cold-room markers (Leaflet) === */
+/* Contain the map in its own stacking context so its high internal
+   z-indexes (panes 400+, controls 1000) never overlap the sticky header,
+   drawers or modals while the page scrolls. */
+.gf-map-wrapper {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  border-radius: 8px;
+}
+
 .gf-room-marker {
   background: transparent;
   border: none;
