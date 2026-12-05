@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { CheckCircle2, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { bookRooms, decide, getHome, routeToPlant } from '../../api/client';
 import { MOCK_PLANTS, type ProcessingPlant } from '../../engine/forecast';
+import { DriverMessageWindow, type DriverMessage } from '../receiving/DriverMessageWindow';
 import { useAppStore } from '../../store/useAppStore';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -41,6 +42,8 @@ export const HomePage: React.FC = () => {
   const [routeTarget, setRouteTarget] = useState<{ region: string; week: string; over: number } | null>(null);
   const [selectedPlantId, setSelectedPlantId] = useState(MOCK_PLANTS[0].id);
   const [modalSaving, setModalSaving] = useState(false);
+  const [driverMessage, setDriverMessage] = useState<DriverMessage | null>(null);
+  const closeDriverMessage = useCallback(() => setDriverMessage(null), []);
 
   const fetchHome = useCallback(async (isInitial = false) => {
     if (isInitial) setLoading(true);
@@ -74,6 +77,18 @@ export const HomePage: React.FC = () => {
         message: `Approved ${res.passport.loadId} · Passport ${res.passport.id} created`,
         actionLabel: t('actions.viewPassport'),
         actionHref: `/passports/${res.passport.id}`,
+      });
+      const target = data?.pendingDecisions.find((d) => d.id === decisionId);
+      const roomName = res.passport.roomId
+        ? (data?.rooms ?? []).find((r) => r.id === res.passport.roomId)?.name ??
+          res.passport.roomId
+        : undefined;
+      setDriverMessage({
+        loadId: res.passport.loadId,
+        crop: res.passport.crop,
+        tons: res.passport.tons,
+        action: target?.action ?? 'PROCESS',
+        roomName,
       });
       await fetchHome(false);
     } catch (err) {
@@ -481,6 +496,17 @@ export const HomePage: React.FC = () => {
           </div>
         ) : null}
       </Modal>
+
+      {/* Small window previewing the dispatch message sent to the driver */}
+      <AnimatePresence>
+        {driverMessage ? (
+          <DriverMessageWindow
+            key={driverMessage.loadId + driverMessage.action}
+            message={driverMessage}
+            onClose={closeDriverMessage}
+          />
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 };
